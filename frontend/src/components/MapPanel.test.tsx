@@ -24,6 +24,8 @@ vi.mock("./GlobeContext", () => ({ useGlobe: () => ({ flyTo: () => {} }) }));
 
 setupMsw({ ready: true });
 afterEach(cleanup);
+// CountryPanel's Active warnings reads /api/lanes; tests that care override this
+beforeEach(() => server.use(http.get("http://localhost/api/lanes", () => HttpResponse.json(lanes()))));
 
 const at = "2026-11-05T09:00:00Z";
 const g = (country_code: string, kind: string, events: number): GeoSummaryItem => ({
