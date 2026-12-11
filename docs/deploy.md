@@ -331,9 +331,8 @@ while their key is blank, and DShield and Feodo need no key.
 
 `backend/requirements.lock` pins every runtime dependency with sha256 hashes, and the image
 installs it with `pip install --require-hashes`. The build backend (setuptools, wheel) is pinned
-the same way in `backend/build-constraints.lock`, generated with
-`uv pip compile --generate-hashes --python-platform linux --python-version 3.14 --no-header` from a
-file listing `setuptools` and `wheel`; the app is then installed with `--no-build-isolation`. It targets Linux and CPython 3.14. Regenerate from
+the same way in `backend/build-constraints.lock`, compiled from `backend/build-requirements.in`
+with the same flags; the app is then installed with `--no-build-isolation`. It targets Linux and CPython 3.14. Regenerate from
 `backend/` (requires [uv](https://docs.astral.sh/uv/)) after changing `[project] dependencies`:
 
 ```sh
@@ -342,6 +341,10 @@ uv pip compile pyproject.toml --generate-hashes --python-platform linux --python
 
 Then re-add the three-line comment header at the top of the file (it is checked by the tests), run
 the test suite, and rebuild: `docker build -t cvenom-backend backend`.
+
+Dependabot cannot read these files, so `.github/workflows/python-locks.yml` refreshes both every
+Monday with `--upgrade` and opens (or updates) a PR from `deps/python-locks`, with CI dispatched on
+it. It needs "Allow GitHub Actions to create and approve pull requests" under Settings > Actions.
 
 CI scans the lock files and both built images with Trivy on every push (see below).
 
