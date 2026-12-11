@@ -61,16 +61,18 @@ test("a CVE row opens its threat page", async ({ page }) => {
   await expect(page).toHaveURL(/\/threats\/CVE-2026-1001$/);
 });
 
-test("the page does not scroll sideways at 400px; the table scrolls inside its wrapper", async ({ page }) => {
+test("the page does not scroll sideways at 400px; result rows stack instead of scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 800 });
   await page.goto("/threats?sev=crit,high&status=likely&poc=1");
   await expect(page.getByTestId("search-row")).toHaveCount(1);
   const m = await page.evaluate(() => ({
     doc: document.documentElement.scrollWidth,
     body: document.body.scrollWidth,
+    table: document.querySelector(".tbl-wrap")!.scrollWidth - document.querySelector(".tbl-wrap")!.clientWidth,
   }));
   expect(m.doc).toBeLessThanOrEqual(400);
   expect(m.body).toBeLessThanOrEqual(400);
+  expect(m.table).toBe(0);
 });
 
 test("axe: no serious or critical violations on /threats", async ({ page }) => {
