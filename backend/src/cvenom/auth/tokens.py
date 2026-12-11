@@ -7,7 +7,6 @@ Functions flush but never commit, with one deliberate exception: see
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import secrets
 import threading
@@ -27,6 +26,7 @@ from sqlalchemy import event, select, text
 from sqlalchemy.orm import Session
 
 from cvenom import secretbox
+from cvenom.auth import sha256_hex
 from cvenom.config import get_settings
 from cvenom.models import SigningKey, User, UserSession, UserSessionUsedRefresh
 
@@ -331,13 +331,9 @@ def decode_access(session: Session, token: str, now: datetime) -> AccessClaims:
         raise InvalidToken("invalid token") from None
 
 
-def _hash(raw: str) -> str:
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
-
-
 def new_refresh() -> tuple[str, str]:
     raw = secrets.token_urlsafe(32)
-    return raw, _hash(raw)
+    return raw, sha256_hex(raw)
 
 
 def create_session(
@@ -376,7 +372,7 @@ def rotate_refresh(
     `RefreshGrace` and the session is left untouched.
     """
     _require_aware(now)
-    h = _hash(raw)
+    h = sha256_hex(raw)
     row = session.scalars(
         select(UserSession).where(UserSession.refresh_hash == h).with_for_update()
     ).first()

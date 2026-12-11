@@ -14,7 +14,6 @@ Functions flush but never commit; the caller owns the transaction.
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import secrets
 from datetime import datetime, timedelta
@@ -22,7 +21,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, func, select
 
 from cvenom import secretbox
-from cvenom.auth import totp
+from cvenom.auth import sha256_hex, totp
 from cvenom.auth.users import drop_mfa_tickets, revoke_sessions
 from cvenom.models import MfaRecoveryCode, MfaTicket, User
 
@@ -44,10 +43,6 @@ class MfaFailed(Exception):
 
     def __init__(self) -> None:
         super().__init__("mfa failed")
-
-
-def _sha256(raw: str) -> str:
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def is_enrolled(user: User) -> bool:
@@ -75,7 +70,7 @@ def issue_ticket(session, user: User, now: datetime) -> str:
     """A fresh 256-bit ticket for `user`, valid for TICKET_TTL. Only its hash is stored."""
     sweep_expired_tickets(session, now)
     raw = secrets.token_urlsafe(32)
-    session.add(MfaTicket(token_hash=_sha256(raw), user_id=user.id, expires_at=now + TICKET_TTL))
+    session.add(MfaTicket(token_hash=sha256_hex(raw), user_id=user.id, expires_at=now + TICKET_TTL))
     session.flush()
     return raw
 
@@ -88,7 +83,7 @@ def load_ticket(session, raw: str, now: datetime) -> tuple[MfaTicket, User]:
     reset that committed meanwhile has deleted it, which is the generic failure."""
     if not isinstance(raw, str) or not raw:
         raise MfaFailed()
-    token_hash = _sha256(raw)
+    token_hash = sha256_hex(raw)
     owner = session.scalar(select(MfaTicket.user_id).where(MfaTicket.token_hash == token_hash))
     if owner is None:
         raise MfaFailed()
@@ -149,7 +144,7 @@ def normalize_recovery_code(code: object) -> str | None:
 
 
 def _recovery_hash(normalized: str) -> str:
-    return _sha256("cvenom-recovery-v1:" + normalized)
+    return sha256_hex("cvenom-recovery-v1:" + normalized)
 
 
 def _new_recovery_code() -> str:
