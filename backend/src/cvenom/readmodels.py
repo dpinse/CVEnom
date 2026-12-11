@@ -107,6 +107,8 @@ def summary_counts(session, now: datetime, rng: RangeKey) -> dict:
     return {
         "range": rng,
         "new_kev": n(exploited_in_range(now, rng)),
+        # Drives the outlook level: CISA's pace is the baseline its thresholds assume; VulnCheck adds ~15 a day.
+        "new_kev_cisa": n(and_(exploited_in_range(now, rng), Cve.kev_source == "cisa")),
         "kev_due_soon": n(kev_due_within(now)),
         "new_critical": n(fresh_in_range(now, rng)),
         "public_exploits": n(poc_in_range(now, rng)),
