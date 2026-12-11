@@ -365,8 +365,8 @@ def search_stories(
     if q:
         pat = f"%{_escape_like(q)}%"
         conds.append(or_(Story.title.ilike(pat, escape="\\"), Story.summary.ilike(pat, escape="\\")))
-    if source is not None:
-        conds.append(Story.source == source)
+    if source is not None:  # typed into a free-text box: "bleeping" finds "BleepingComputer"
+        conds.append(Story.source.ilike(f"%{_escape_like(source)}%", escape="\\"))
     if start is not None:
         conds.append(Story.published >= start)
     if end is not None:
