@@ -197,17 +197,23 @@ test("the range control shows on the Dashboard only and writes ?range=", async (
 test.describe("country side panel", () => {
   const sideList = (page: import("@playwright/test").Page) => page.getByRole("list", { name: "Top countries" });
 
-  test("Tab to Germany in the side list, Enter shows its panel; All countries returns to the list", async ({
+  test("Tab to Germany in the side list, Enter shows its panel; Back to countries returns to the list", async ({
     page,
   }) => {
     await loaded(page);
     await expect(page.locator(".globe-map canvas").first()).toBeVisible({ timeout: 20_000 });
-    const buttons = sideList(page).getByRole("button");
-    await expect(buttons.first()).toContainText("United States"); // the fixture's busiest country
-    // Tabbing on from the map canvas passes the legend's attribution link, then enters the side list.
+    // The side panel opens on Active warnings; its view switch is the next stop after the legend credit.
+    await expect(page.getByRole("list", { name: "Active warnings" })).toBeVisible();
     await page.locator(".globe-map canvas").first().focus();
     await page.keyboard.press("Tab");
     await expect(page.locator(".map-legend .geo-attrib")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Warnings" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Countries", exact: true })).toBeFocused();
+    await page.keyboard.press("Enter");
+    const buttons = sideList(page).getByRole("button");
+    await expect(buttons.first()).toContainText("United States"); // the fixture's busiest country
     await page.keyboard.press("Tab");
     await expect(buttons.first()).toBeFocused();
     const de = buttons.filter({ hasText: "Germany" });
@@ -221,7 +227,7 @@ test.describe("country side panel", () => {
     await expect(side.getByRole("heading", { name: "Germany" })).toBeVisible();
     await expect(side.getByText("exploit scanning")).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await side.getByRole("button", { name: "All countries" }).click();
+    await side.getByRole("button", { name: "Back to countries" }).click();
     await expect(page).not.toHaveURL(/country=/);
     await expect(sideList(page)).toBeVisible();
   });
