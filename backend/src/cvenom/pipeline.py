@@ -30,7 +30,7 @@ from cvenom.schemas import (
     NormalizedGeoEvent,
     NormalizedStory,
 )
-from cvenom.ranges import DEFAULT_RANGE, RangeKey, range_start, range_start_date
+from cvenom.ranges import DEFAULT_RANGE, RangeKey, range_start, range_start_date, utc
 from cvenom.scoring import CveView, Lane, heat_rank, lanes_for_cve, loud_key, priority_key
 from cvenom.textutil import content_hash, find_existing_story, sanitize_text
 from cvenom.timeline import derived_events, insert_cve_events
@@ -217,7 +217,7 @@ def _upsert_geo_events(session: Session, events: list[NormalizedGeoEvent]) -> No
 
 def purge_old_geo_events(session: Session, now: datetime, *, days: int) -> int:
     """Delete geo events observed before ``now - days``; returns the row count. No commit."""
-    now = now.replace(tzinfo=timezone.utc) if now.tzinfo is None else now.astimezone(timezone.utc)
+    now = utc(now)
     cutoff = now - timedelta(days=days)
     return session.execute(delete(GeoEvent).where(GeoEvent.observed_at < cutoff)).rowcount
 
@@ -340,7 +340,7 @@ def lane_views(
     exclude_sources: frozenset[str] = frozenset(),
 ) -> dict[Lane, list[CveView]]:
     cfg = get_settings()
-    now = now.replace(tzinfo=timezone.utc) if now.tzinfo is None else now.astimezone(timezone.utc)
+    now = utc(now)
     loud_cutoff = fresh_cutoff = range_start(now, rng)
     kev_cutoff_date = range_start_date(now, rng)
     likely_cutoff = now - timedelta(days=cfg.likely_window_days)
