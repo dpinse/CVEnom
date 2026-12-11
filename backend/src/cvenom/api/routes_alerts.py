@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from cvenom import secretbox
 from cvenom.alerts.dispatch import error_text
-from cvenom.alerts.rules import RuleInvalid, validate_rule
+from cvenom.alerts.rules import RuleInvalid, has_control, validate_rule
 from cvenom.alerts.sinks import SinkNotConfigured
 from cvenom.alerts.webhook import DEFAULT_PORT, UnsafeWebhookURL, validate_url
 from cvenom.models import AlertDelivery, AlertRecipient, AlertRule, Cve, User
@@ -95,7 +95,7 @@ def _error(status: int, error: str) -> NoReturn:
 
 
 def _no_control(v: str) -> str:
-    if any(ord(c) < 0x20 or ord(c) == 0x7F or 0x80 <= ord(c) <= 0x9F for c in v):
+    if has_control(v):
         raise ValueError("invalid value")
     return v
 
