@@ -39,6 +39,8 @@ export interface ThreatFilters {
   nopatch: boolean;
   sort: ThreatsSort;
   page: number;
+  /** Volume chart drill-in: CVEs published on this UTC day (YYYY-MM-DD). */
+  published?: string;
 }
 
 /** Every URL param the CVEs tab owns (the drawer selection params are not in this list). */
@@ -53,7 +55,15 @@ export const FILTER_KEYS = [
   "nopatch",
   "sort",
   "page",
+  "published",
 ] as const;
+
+/** A real calendar day as YYYY-MM-DD, else undefined. */
+export function parseDay(raw: string | null): string | undefined {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return undefined;
+  const d = new Date(`${raw}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(raw) ? raw : undefined;
+}
 
 /** Pure: reads filters from URL params; every invalid value falls back to its default. */
 export function parseThreatFilters(sp: URLSearchParams): ThreatFilters {
@@ -71,6 +81,7 @@ export function parseThreatFilters(sp: URLSearchParams): ThreatFilters {
     nopatch: sp.get("nopatch") === "1",
     sort: SORTS.some((s) => s.key === sort) ? (sort as ThreatsSort) : "newest",
     page: parsePage(sp.get("page")),
+    published: parseDay(sp.get("published")),
   };
 }
 
@@ -86,5 +97,6 @@ export function toCveQuery(f: ThreatFilters): CveQuery {
   if (f.poc) out.poc = true;
   if (f.nopatch) out.nopatch = true;
   if (f.sort !== "newest") out.sort = f.sort;
+  if (f.published) out.from = out.to = f.published;
   return out;
 }

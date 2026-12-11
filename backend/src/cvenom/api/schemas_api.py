@@ -153,13 +153,14 @@ class VolumeBucket(BaseModel):
     high: int
     med: int
     low: int
+    unscored: int  # published in this bucket, no CVSS yet
 
 
 class VolumeOut(BaseModel):
     range: str
     unit: Literal["hour", "day"]
     buckets: list[VolumeBucket]
-    total: int
+    total: int  # scored CVEs only; all CVEs = total + unscored
     unscored: int
 
 
