@@ -72,6 +72,7 @@ export const lanes = (exploited: CveItem[] = [], rest: Partial<Record<Lane, CveI
 const summaryOf = (l: LanesOut): SummaryOut => ({
   range: "7d",
   new_kev: l.EXPLOITED.total,
+  new_kev_cisa: l.EXPLOITED.total,
   kev_due_soon: 0,
   new_critical: l.FRESH.total,
   public_exploits: 0,

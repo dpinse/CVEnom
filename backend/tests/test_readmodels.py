@@ -209,7 +209,10 @@ def test_summary_counts_each_figure(db_session):
     old = NOW - timedelta(days=60)
     db = db_session
     # new_kev: in 7d vs out
-    db.add(Cve(cve_id="CVE-2026-0001", published=old, kev=True, kev_added=today - timedelta(days=7)))
+    db.add(Cve(cve_id="CVE-2026-0001", published=old, kev=True, kev_added=today - timedelta(days=7),
+               kev_source="cisa"))
+    db.add(Cve(cve_id="CVE-2026-0012", published=old, kev=True, kev_added=today - timedelta(days=1),
+               kev_source="vulncheck"))
     db.add(Cve(cve_id="CVE-2026-0002", published=old, kev=True, kev_added=today - timedelta(days=8)))
     # kev_due_soon: today+7 counts, today+8 and yesterday do not
     db.add(Cve(cve_id="CVE-2026-0003", published=old, kev=True, kev_added=today - timedelta(days=90),
@@ -238,7 +241,8 @@ def test_summary_counts_each_figure(db_session):
     db.flush()
     r = summary_counts(db, NOW, "7d")
     assert r["range"] == "7d"
-    assert r["new_kev"] == 1
+    assert r["new_kev"] == 2
+    assert r["new_kev_cisa"] == 1
     assert r["kev_due_soon"] == 1
     assert r["new_critical"] == 1
     assert r["public_exploits"] == 1

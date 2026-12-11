@@ -1,6 +1,6 @@
 # CI/CD for CVEnom.
 #
-#   every push / PR   backend tests, frontend lint+typecheck+unit, Playwright e2e (chromium
+#   every PR          backend tests, frontend lint+typecheck+unit, Playwright e2e (chromium
 #                     headless, firefox headed under Xvfb),
 #                     Trivy repo scan, both images built and Trivy-scanned (nothing is pushed)
 #   push to main      the above, then the images go to GHCR as :edge and :sha-<short>
@@ -13,7 +13,9 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    # Only main and tags: branch commits are covered by pull_request, so listing every branch ran
+    # the whole pipeline twice per PR commit.
+    branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
