@@ -30,6 +30,7 @@ class NewsFeedCollector(Collector):
     cadence_seconds = 900
     feed_url: str
     source_name: str
+    extra_headers: dict[str, str] = {}
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -42,6 +43,7 @@ class NewsFeedCollector(Collector):
             self.feed_url,
             etag=self.state.get("etag"),
             last_modified=self.state.get("last_modified"),
+            headers=self.extra_headers,
             max_bytes=MAX_FEED_BYTES,
         )
         if status == 304:

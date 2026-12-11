@@ -7,7 +7,7 @@ COPY . .
 # sourcemap is false in vite.config.ts: no .map files reach the image
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine-slim
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine-slim
 # Alpine security fixes land before the next base-image rebuild; take them now, then drop back
 # to the unprivileged nginx user.
 USER root

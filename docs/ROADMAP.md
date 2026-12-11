@@ -25,6 +25,19 @@ Users choose what they care about, and the radar tells them when it shows up in 
   - With one shared instance, CVEnom needs real separation between companies: users, rules, watchlists, invites and delivery logs. That is a sizeable project on its own.
   - With one deployment per company, the current single-team model already works.
 
+## Threat-intel follow-ups
+
+Built so far: an indicator (IOC) store and lookup, GitHub and CISA ICS advisories, a threat-actor catalog linked to stories, and PoC-in-GitHub. These pieces were deferred:
+
+- **More vendor advisories.** Feeds checked and reachable in December 2026: Cisco PSIRT RSS (about 100 CVEs per feed), Fortinet PSIRT RSS, Palo Alto Networks RSS, CERT-FR (avis and alertes), CERT-EU, and BSI WID (its RSS names no CVE ids). They would be stored like the existing advisories, as stories outside Loud.
+- **MSRC "Exploitation Detected" flag.** NVD records already link the MSRC update guide, so a full MSRC collector adds little. The one new signal is Microsoft marking a CVE as exploited on Patch Tuesday, before KEV does. The CVRF API (`api.msrc.microsoft.com/cvrf/v3.0`) needs no key.
+- **Active-scanning signal.** GreyNoise's free API doesn't show scanning activity per CVE (`/v1/cve/{id}` returns only CVE details without a key), so it was skipped. Revisit with a paid key or another source.
+- **ATT&CK techniques per actor.** The actor catalog comes from the MISP galaxy, which has MITRE group ids but no techniques. The full ATT&CK STIX bundle is about 55 MB.
+- **OpenPhish.** Its community feed is free, but check its licence for commercial deployments before adding it.
+- **Match against a company's own software.** Upload an SBOM or a product/version list and mark the CVEs that affect it. This overlaps with personal watchlists, but matches exact products and versions instead of keywords.
+- **Getting data out.** Read-only API tokens for scripts and SIEMs, STIX/TAXII or MISP export, an RSS feed per lane, and a weekly email digest.
+- **Actor name matching.** Matching is case-sensitive and whole-word. Single plain-word aliases (such as "Snake") and names shared by two actors are skipped to avoid false links. Revisit if real gaps show up.
+
 ## Later
 
 - **Passkeys (WebAuthn).** Let users sign in with a passkey: Windows Hello, Touch ID, Android, or a security key such as a YubiKey. This would sit alongside the mandatory TOTP MFA and could eventually replace passwords.

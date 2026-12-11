@@ -18,6 +18,10 @@ def what_changed(result: CollectorResult) -> list[str]:
         what.update(("stories", "lanes"))  # stories drive LOUD
     if result.geo_events:
         what.add("geo")
+    if result.indicators:
+        what.add("indicators")
+    if result.actors:
+        what.add("actors")
     return sorted(what)
 
 

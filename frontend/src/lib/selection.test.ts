@@ -71,3 +71,15 @@ test("select() replaces cve/story; a country is kept when a CVE opens (R7) and o
   expect(result.current.country).toBeNull();
   expect(result.current.selection).toBeNull();
 });
+
+test("?actor= parses only a lower-case UUID; select() writes it and clears the cve/story", () => {
+  const id = "5b4ee3ea-eee3-4c8e-8323-85ae32658754";
+  expect(parseSelection(sp(`actor=${id}`))).toEqual({ kind: "actor", id });
+  for (const bad of ["x", id.toUpperCase(), `${id}0`, ""]) expect(parseSelection(sp(`actor=${bad}`)), bad).toBeNull();
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(MemoryRouter, { initialEntries: ["/?cve=CVE-2026-0001&country=DE"] }, children);
+  const { result } = renderHook(() => useSelection(), { wrapper });
+  act(() => result.current.select({ kind: "actor", id }));
+  expect(result.current.selection).toEqual({ kind: "actor", id });
+  expect(result.current.country).toBe("DE");
+});
