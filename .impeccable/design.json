@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T00:00:00Z",
+  "title": "Design System: CVEnom",
+  "extensions": {
+    "colorMeta": {
+      "outlook-marginal": { "role": "primary", "displayName": "Marginal Sage", "canonical": "#c1e6b8", "token": "--o1", "tonalRamp": ["#1f3a1a", "#34592c", "#4d7a43", "#699c5d", "#8bbd7e", "#c1e6b8", "#dcf2d6", "#f1faee"] },
+      "outlook-slight": { "role": "primary", "displayName": "Slight Butter", "canonical": "#f2e47a", "token": "--o2", "tonalRamp": ["#3d3610", "#5e541b", "#837628", "#a99a38", "#d0bf4e", "#f2e47a", "#f8efb0", "#fdf9e2"] },
+      "outlook-enhanced": { "role": "primary", "displayName": "Enhanced Amber", "canonical": "#eeb45a", "token": "--o3", "tonalRamp": ["#3d2709", "#5f3d12", "#83561c", "#a8712a", "#cd903e", "#eeb45a", "#f6d39d", "#fcefdb"] },
+      "outlook-moderate": { "role": "primary", "displayName": "Moderate Coral", "canonical": "#ea7a72", "token": "--o4", "tonalRamp": ["#3f1513", "#62221f", "#87332e", "#ad4841", "#d06058", "#ea7a72", "#f4b4ae", "#fbe5e3"] },
+      "outlook-high": { "role": "primary", "displayName": "High Orchid", "canonical": "#d98bd9", "token": "--o5", "tonalRamp": ["#3a183a", "#5a275a", "#7c3a7c", "#9e509e", "#bd6cbd", "#d98bd9", "#ebbeeb", "#f8e8f8"] },
+      "ink-on-scale": { "role": "neutral", "displayName": "Ink on Scale", "canonical": "#13202d", "token": "--ink-on-scale", "note": "Only text colour on outlook tints, both themes." },
+      "scope": { "role": "secondary", "displayName": "Scope Blue (night)", "canonical": "#79b4e8", "token": "--scope" },
+      "scope-light": { "role": "secondary", "displayName": "Scope Blue (day)", "canonical": "#1d5c96", "token": "--scope" },
+      "live": { "role": "secondary", "displayName": "Live Red (night)", "canonical": "#ff5a4f", "token": "--live" },
+      "live-light": { "role": "secondary", "displayName": "Live Red (day)", "canonical": "#b3261e", "token": "--live" },
+      "sev-crit": { "role": "tertiary", "displayName": "Critical", "canonical": "#ff6b5e", "token": "--sev-crit" },
+      "sev-high": { "role": "tertiary", "displayName": "High / Watch Amber", "canonical": "#f5a04a", "token": "--sev-high" },
+      "sev-med": { "role": "tertiary", "displayName": "Medium", "canonical": "#e2c044", "token": "--sev-med" },
+      "sev-low": { "role": "tertiary", "displayName": "Low", "canonical": "#4ccf8f", "token": "--sev-low" },
+      "bg": { "role": "neutral", "displayName": "Night Slate Ground", "canonical": "#0f1720", "token": "--bg" },
+      "bg-light": { "role": "neutral", "displayName": "Cool Grey Ground", "canonical": "#f3f5f8", "token": "--bg" },
+      "panel": { "role": "neutral", "displayName": "Night Panel", "canonical": "#141e29", "token": "--panel" },
+      "panel-light": { "role": "neutral", "displayName": "White Panel", "canonical": "#ffffff", "token": "--panel" },
+      "line": { "role": "neutral", "displayName": "Hairline", "canonical": "#263445", "token": "--line" },
+      "text": { "role": "neutral", "displayName": "Night Ink", "canonical": "#e6edf4", "token": "--text" },
+      "text-light": { "role": "neutral", "displayName": "Day Ink", "canonical": "#1c2733", "token": "--text" },
+      "muted": { "role": "neutral", "displayName": "Muted", "canonical": "#9aa9b9", "token": "--muted" },
+      "land": { "role": "neutral", "displayName": "Night Land", "canonical": "#2c3e53", "token": "--land" },
+      "land-light": { "role": "neutral", "displayName": "Paper Land", "canonical": "#f8fafc", "token": "--land" }
+    },
+    "typographyMeta": {
+      "level-chip": { "displayName": "Level Chip", "purpose": "The outlook level inside the banner chip, uppercase." },
+      "headline": { "displayName": "Headline", "purpose": "The outlook banner sentence." },
+      "page-title": { "displayName": "Page Title", "purpose": "Threat page heading; 22px under 640px." },
+      "title": { "displayName": "Title", "purpose": "Lane and panel headings." },
+      "body": { "displayName": "Body", "purpose": "Row titles, explanations, the Set by line." },
+      "label": { "displayName": "Label", "purpose": "Scale steps, tags, sub-lines. Public Sans, never mono." },
+      "data": { "displayName": "Data", "purpose": "IDs, scores, counts, codes, dates and times. Mono, tabular." },
+      "data-lead": { "displayName": "Data Lead", "purpose": "The four banner counts." }
+    },
+    "shadows": [
+      { "name": "float", "value": "0 6px 18px rgb(0 0 0 / 0.35)", "purpose": "Map hover tooltip only." },
+      { "name": "nav-active", "value": "inset 0 -2px 0 var(--scope)", "purpose": "Current nav link underline." }
+    ],
+    "motion": [
+      { "name": "row-hover", "value": "background 0.13s", "purpose": "Lane row hover fill." },
+      { "name": "drawer-in", "value": "0.24s ease both", "purpose": "Drawer entrance; scrim fades in 0.2s." },
+      { "name": "live-pulse", "value": "pulse 2s ease-out infinite", "purpose": "Live status dot; only under prefers-reduced-motion: no-preference." },
+      { "name": "reduced-motion", "value": "animation: none; transition: none", "purpose": "Global under prefers-reduced-motion: reduce." }
+    ],
+    "breakpoints": [
+      { "name": "lanes-2col", "value": "1100px" },
+      { "name": "map-stack", "value": "820px" },
+      { "name": "banner-compact", "value": "640px" },
+      { "name": "lanes-1col", "value": "560px" },
+      { "name": "timeline-compact", "value": "480px" }
+    ],
+    "outlook": {
+      "levels": ["Marginal", "Slight", "Enhanced", "Moderate", "High"],
+      "tokens": ["--o1", "--o2", "--o3", "--o4", "--o5"],
+      "choroMix": 0.85,
+      "rule": "High: KEV deadlines this week >= 3 or weekly new KEV >= 8. Moderate: new KEV >= 1 and deadlines >= 1. Enhanced: new KEV >= 1. Slight: public exploits >= 1 or new critical >= 1. Marginal: otherwise. Source: frontend/src/lib/outlook.ts."
+    }
+  },
+  "components": [
+    {
+      "name": "Outlook Banner",
+      "kind": "custom",
+      "refersTo": "outlook-chip",
+      "description": "Signature band: level chip, headline, why line, five-step scale with current step outlined, UTC stamp.",
+      "html": "<section class=\"ds-today\" style=\"--lvl: var(--o4, #ea7a72)\"><div class=\"ds-ol-head\"><span class=\"ds-ol-chip\">Moderate</span><div class=\"ds-ol-title\"><h1>Moderate outlook, last 7 days</h1><p class=\"ds-ol-why\">Set by 2 new KEV listings and 1 KEV deadline this week.</p></div><div class=\"ds-ol-meta\"><ol class=\"ds-ol-scale\"><li style=\"--c: var(--o1, #c1e6b8)\">Marginal</li><li style=\"--c: var(--o2, #f2e47a)\">Slight</li><li style=\"--c: var(--o3, #eeb45a)\">Enhanced</li><li aria-current=\"step\" style=\"--c: var(--o4, #ea7a72)\">Moderate</li><li style=\"--c: var(--o5, #d98bd9)\">High</li></ol><span class=\"ds-ol-time\">Updated 02:22 UTC · Fri, 11 Dec 2026</span></div></div></section>",
+      "css": ".ds-today { display: grid; gap: 14px; padding: 16px 18px; background: color-mix(in srgb, var(--lvl) 12%, var(--panel, #fff)); border: 1px solid color-mix(in srgb, var(--lvl) 55%, var(--line, #d9e0e8)); border-radius: var(--radius, 6px); font-family: var(--font-body, 'Public Sans', system-ui, sans-serif); color: var(--text, #1c2733); } .ds-ol-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; } .ds-ol-chip { background: var(--lvl); color: var(--ink-on-scale, #13202d); font: 700 20px/1 var(--font-display, 'Public Sans', sans-serif); text-transform: uppercase; padding: 11px 16px; border-radius: var(--radius, 6px); } .ds-ol-title { flex: 1 1 320px; } .ds-today h1 { font: 700 24px/1.15 var(--font-display, 'Public Sans', sans-serif); margin: 0; } .ds-ol-why { margin: 4px 0 0; color: var(--muted, #4f5f70); font-size: 14px; } .ds-ol-meta { display: grid; justify-items: end; gap: 6px; } .ds-ol-scale { list-style: none; margin: 0; padding: 0; display: flex; gap: 3px; } .ds-ol-scale li { color: var(--ink-on-scale, #13202d); background: var(--c); font-size: 11.5px; font-weight: 500; padding: 3px 8px; border-radius: 3px; } .ds-ol-scale li[aria-current='step'] { font-weight: 700; outline: 2px solid var(--text, #1c2733); outline-offset: 1px; } .ds-ol-time { font: 400 12px var(--font-mono, 'IBM Plex Mono', monospace); color: var(--muted, #4f5f70); }"
+    },
+    {
+      "name": "Map Legend",
+      "kind": "custom",
+      "description": "Five outlook swatches at CHORO_MIX over land, each with its event-count range.",
+      "html": "<div class=\"ds-legend\"><ul><li><i style=\"--sw: var(--o1, #c1e6b8)\"></i>1</li><li><i style=\"--sw: var(--o2, #f2e47a)\"></i>2–6</li><li><i style=\"--sw: var(--o3, #eeb45a)\"></i>7–14</li><li><i style=\"--sw: var(--o4, #ea7a72)\"></i>15–25</li><li><i style=\"--sw: var(--o5, #d98bd9)\"></i>26–40</li></ul><span>events · 5 countries · 7 days</span></div>",
+      "css": ".ds-legend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 4px 8px; background: var(--panel, #fff); border: 1px solid var(--line, #d9e0e8); border-radius: var(--radius, 6px); font-size: 11.5px; color: var(--muted, #4f5f70); font-family: var(--font-body, 'Public Sans', sans-serif); } .ds-legend ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 10px; } .ds-legend li { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono, 'IBM Plex Mono', monospace); } .ds-legend i { width: 12px; height: 10px; border-radius: 2px; background: color-mix(in srgb, var(--sw) 85%, var(--land, #f8fafc)); }"
+    },
+    {
+      "name": "Lane Tag (Warning / Watch)",
+      "kind": "chip",
+      "refersTo": "lane-tag-warning",
+      "description": "Outlook vocabulary on Exploited now (Warning, live) and Likely next (Watch, sev-high) only.",
+      "html": "<span class=\"ds-lane-tag ds-warn\">Warning</span> <span class=\"ds-lane-tag ds-watch\">Watch</span>",
+      "css": ".ds-lane-tag { display: inline-block; font: 700 11px var(--font-body, 'Public Sans', sans-serif); text-transform: uppercase; padding: 2px 7px; border-radius: 3px; color: var(--tag); border: 1px solid color-mix(in srgb, var(--tag) 60%, transparent); background: color-mix(in srgb, var(--tag) 10%, transparent); } .ds-warn { --tag: var(--live, #b3261e); } .ds-watch { --tag: var(--sev-high, #9a4700); }"
+    },
+    {
+      "name": "Lane Row",
+      "kind": "card",
+      "description": "51px CVE row: severity dot, mono id and score, meta, muted title.",
+      "html": "<button class=\"ds-row\"><i class=\"ds-sev\"></i><span class=\"ds-id\">CVE-2026-1001</span><span class=\"ds-score\">9.8</span><span class=\"ds-meta\"><b>KEV 37d ago</b> PoC</span><span class=\"ds-t\">Acme Gateway auth bypass</span></button>",
+      "css": ".ds-row { display: grid; grid-template-columns: 8px auto auto minmax(0, 1fr); align-items: center; gap: 2px 8px; height: 51px; width: 320px; padding: 6px 14px 5px; border: 0; border-bottom: 1px solid var(--line, #d9e0e8); background: var(--panel, #fff); color: var(--text, #1c2733); font: 400 13px var(--font-body, 'Public Sans', sans-serif); text-align: left; cursor: pointer; transition: background 0.13s; } .ds-row:hover { background: var(--panel-2, #eef2f6); } .ds-row:focus-visible { outline: 2px solid var(--scope, #1d5c96); outline-offset: -2px; } .ds-sev { width: 8px; height: 8px; border-radius: 50%; background: var(--sev-crit, #b3261e); } .ds-id, .ds-score { font: 500 12.5px var(--font-mono, 'IBM Plex Mono', monospace); } .ds-score { color: var(--sev-crit, #b3261e); } .ds-meta { justify-self: end; font-size: 11.5px; color: var(--muted, #4f5f70); } .ds-meta b { color: var(--live, #b3261e); font-weight: 600; } .ds-t { grid-row: 2; grid-column: 1 / -1; color: var(--muted, #4f5f70); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }"
+    },
+    {
+      "name": "Segmented Range Control",
+      "kind": "button",
+      "refersTo": "segmented-range",
+      "description": "Range selector in the top bar; one hairline frame, mono range codes.",
+      "html": "<div class=\"ds-seg\"><button>24h</button><button aria-pressed=\"true\">7d</button><button>14d</button><button>30d</button></div>",
+      "css": ".ds-seg { display: inline-flex; border: 1px solid var(--line, #d9e0e8); border-radius: var(--radius, 6px); overflow: hidden; } .ds-seg button { background: none; border: 0; padding: 5px 11px; cursor: pointer; color: var(--muted, #4f5f70); font: 500 12.5px var(--font-mono, 'IBM Plex Mono', monospace); } .ds-seg button + button { border-left: 1px solid var(--line, #d9e0e8); } .ds-seg button:hover { color: var(--text, #1c2733); background: var(--panel-2, #eef2f6); } .ds-seg button[aria-pressed='true'] { background: var(--text, #1c2733); color: var(--bg, #f3f5f8); } .ds-seg button:focus-visible { outline: 2px solid var(--scope, #1d5c96); outline-offset: -2px; }"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "nav-link-active",
+      "description": "Top-bar text nav; current page gets a 2px scope underline.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\" aria-current=\"page\">Dashboard</a><a href=\"#\">Threats</a></nav>",
+      "css": ".ds-nav { display: flex; gap: 18px; font-family: var(--font-body, 'Public Sans', sans-serif); } .ds-nav a { color: var(--muted, #4f5f70); text-decoration: none; font-size: 13px; padding: 4px 2px; } .ds-nav a:hover { color: var(--text, #1c2733); } .ds-nav a[aria-current='page'] { color: var(--text, #1c2733); box-shadow: inset 0 -2px 0 var(--scope, #1d5c96); } .ds-nav a:focus-visible { outline: 2px solid var(--scope, #1d5c96); outline-offset: 2px; }"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Hairline pill for metadata; numeric chips mono and severity-tinted.",
+      "html": "<span class=\"ds-chip\">no patch</span> <span class=\"ds-chip ds-num ds-crit\">9.8</span> <span class=\"ds-chip ds-kev\">KEV</span>",
+      "css": ".ds-chip { display: inline-block; font: 400 11px/1.5 var(--font-body, 'Public Sans', sans-serif); padding: 1px 7px; border-radius: 4px; border: 1px solid var(--line, #d9e0e8); color: var(--muted, #4f5f70); } .ds-num { font-family: var(--font-mono, 'IBM Plex Mono', monospace); color: var(--text, #1c2733); } .ds-crit { border-color: color-mix(in srgb, var(--sev-crit, #b3261e) 55%, var(--line, #d9e0e8)); color: var(--sev-crit, #b3261e); } .ds-kev { border-color: color-mix(in srgb, var(--live, #b3261e) 55%, var(--line, #d9e0e8)); color: var(--live, #b3261e); }"
+    },
+    {
+      "name": "Top Countries Item",
+      "kind": "custom",
+      "description": "Mono code, name, neutral muted magnitude bar, mono count.",
+      "html": "<div class=\"ds-cl\"><span class=\"ds-cc\">US</span><span><span>United States</span><span class=\"ds-bar\"><i style=\"width: 100%\"></i></span></span><span class=\"ds-n\">40</span></div>",
+      "css": ".ds-cl { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 280px; padding: 6px 4px; font: 400 13px var(--font-body, 'Public Sans', sans-serif); color: var(--text, #1c2733); } .ds-cc { font: 500 11px var(--font-mono, 'IBM Plex Mono', monospace); color: var(--muted, #4f5f70); } .ds-n { font: 500 12px var(--font-mono, 'IBM Plex Mono', monospace); font-variant-numeric: tabular-nums; } .ds-bar { display: block; height: 4px; margin-top: 3px; background: var(--line, #d9e0e8); border-radius: 2px; } .ds-bar i { display: block; height: 100%; background: var(--muted, #4f5f70); border-radius: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Severe-Weather Outlook",
+    "overview": "The radar is issued the way a weather service issues a convective outlook: one categorical risk level for the chosen range, dated and stamped in UTC, with the inputs that set it written out beside it, then warnings and watches below. The level is not a mood; it is computed by a published rule over the summary counts (`frontend/src/lib/outlook.ts`), and the banner names the counts that triggered it. Everything else on screen is a calm, cool-grey working surface that lets the five outlook tints and the severity signals carry the meaning.\n\nDensity is analyst-grade: compact 51px lane rows, 12-15px type, hairline rules, and data set in a monospace that reads as instrument output. The same screen has to hold up for an executive at a glance, so the top band is one sentence, one chip and one scale. Theme follows the system: the night edition (slate) is the CSS default, the day edition (white and cool grey, ink #1c2733) applies under `prefers-color-scheme: light` or `[data-theme=\"light\"]`. The outlook scale is identical in both editions.\n\nThis world rejects the dark neon SOC wall and the KPI-card console: no glow, no gradient tiles, no big-number cards.",
+    "keyCharacteristics": [
+      "One categorical outlook level (Marginal, Slight, Enhanced, Moderate, High) drives the banner tint, its chip, the scale, and the map key.",
+      "The map is a choropleth in the same five tints; its legend states the event-count range of each tint.",
+      "Lanes speak the outlook vocabulary: Exploited now is a Warning, Likely next is a Watch.",
+      "Public Sans for words, IBM Plex Mono for data, both self-hosted.",
+      "Flat panels, hairline borders, 6px corners; depth only on floating tooltips."
+    ],
+    "rules": [
+      { "name": "The Outlook Owns Its Tints Rule", "body": "`--o1`..`--o5` appear only on the outlook banner and the map with its legend. They never mark severity, lanes, buttons or charts.", "section": "colors" },
+      { "name": "The Full Tint Rule", "body": "Every step of the outlook scale always shows its full tint with `--ink-on-scale` text; the current step is marked by a 2px `--text` outline (offset 1px) and weight 700, never by dimming the other steps.", "section": "colors" },
+      { "name": "The Same Paint Rule", "body": "The map paints each country `--oN` mixed into `--land` at CHORO_MIX (0.85), and the legend swatch uses exactly the same mix (`color-mix(in srgb, var(--sw) 85%, var(--land))`). Change one, change both.", "section": "colors" },
+      { "name": "The Neutral Bars Rule", "body": "Magnitude bars that are not a risk judgement (Top countries) are `--muted` on a `--line` track, never alarm red.", "section": "colors" },
+      { "name": "The Contrast Floor Rule", "body": "Enforced by `frontend/src/test/tokens.test.ts`: ink on every outlook tint at least 4.5:1; text, muted, faint, severity, live and scope at least 4.5:1 on bg, panel and panel-2 in both themes; signal colours at least 3:1 as non-text; faint stays dimmer than muted. A new colour must join these tests.", "section": "colors" },
+      { "name": "The Mono Is Data Rule", "body": "IBM Plex Mono sets data only: ids, scores, counts, dates and times, codes. Every label, tag name, key and sentence is Public Sans.", "section": "typography" },
+      { "name": "The UTC Stamp Rule", "body": "The outlook stamp carries time and date in UTC (\"Updated 02:22 UTC · Fri, 11 Dec 2026\"), set in mono.", "section": "typography" },
+      { "name": "The No Glow Rule", "body": "No glows, neon halos or coloured shadows. The only coloured ring is the 2px `--scope` focus outline.", "section": "elevation" }
+    ],
+    "dos": [
+      "**Do** compute the outlook level with `outlookOf` and show the inputs that set it; never set a level by hand.",
+      "**Do** show all five outlook steps at full tint with `--ink-on-scale` text, and mark the current step with the 2px `--text` outline and 700 weight.",
+      "**Do** paint the map and its legend from `--o1`..`--o5` mixed into `--land` at CHORO_MIX (0.85), and state each tint's count range in the legend.",
+      "**Do** set ids, scores, counts, dates, times and codes in IBM Plex Mono with tabular numerals; set every label in Public Sans.",
+      "**Do** stamp the outlook in UTC with time and date.",
+      "**Do** pair every colour signal with a text or shape cue (level name on the chip, tag words, score numbers); severity is never colour alone.",
+      "**Do** add any new text colour to `tokens.test.ts` so the 4.5:1 floor stays enforced in both themes."
+    ],
+    "donts": [
+      "**Don't** use the outlook tints for severity, lanes, buttons or charts; they belong to the outlook and the map.",
+      "**Don't** dim or desaturate inactive outlook steps to mark the current one.",
+      "**Don't** put WARNING or WATCH tags on any lane other than Exploited now and Likely next.",
+      "**Don't** colour non-judgement magnitude bars (Top countries) in red or severity colours; use `--muted`.",
+      "**Don't** add glows, neon, gradient tiles or KPI-card stacks.",
+      "**Don't** load fonts or assets from a third-party origin.",
+      "**Don't** use opacity to dim text; use `--muted` or `--faint`."
+    ]
+  }
+}

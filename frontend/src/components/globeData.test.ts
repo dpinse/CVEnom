@@ -2,7 +2,7 @@ import type { Feature, Geometry, Position } from "geojson";
 import { describe, expect, it } from "vitest";
 import type { GeoSummaryItem } from "../lib/types";
 import {
-  CHORO_STEPS,
+  bucketRanges,
   NUMERIC_TO_ISO2,
   centroids,
   choroplethBucket,
@@ -53,8 +53,24 @@ describe("choroplethBucket", () => {
     expect(choroplethBucket(7, 7)).toBe(4);
   });
 
-  it("documents the colour steps", () => {
-    expect([...CHORO_STEPS]).toEqual([0.16, 0.32, 0.5, 0.7, 0.9]);
+  it("bucketRanges is the exact inverse of choroplethBucket", () => {
+    for (const max of [1, 2, 3, 7, 25, 40, 113, 1000]) {
+      const ranges = bucketRanges(max);
+      for (let n = 1; n <= max; n++) {
+        const b = choroplethBucket(n, max)!;
+        const r = ranges[b];
+        expect(r, `max ${max}, n ${n}`).not.toBeNull();
+        expect(n >= r![0] && n <= r![1], `max ${max}, n ${n} in ${r}`).toBe(true);
+      }
+    }
+    expect(bucketRanges(40)).toEqual([
+      [1, 1],
+      [2, 6],
+      [7, 14],
+      [15, 25],
+      [26, 40],
+    ]);
+    expect(bucketRanges(0)).toEqual([null, null, null, null, null]);
   });
 });
 

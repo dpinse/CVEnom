@@ -168,7 +168,7 @@
 .sempty {
   margin: 0;
   padding: 9px 14px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: var(--panel);
   border: 1px solid var(--line);
   font-size: 13px;
@@ -181,13 +181,12 @@
   margin: 0;
   font-size: 12.5px;
   color: var(--muted);
-  font-family: var(--font-mono);
 }
 .search .tbl-wrap {
   overflow-x: auto;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: var(--radius);
 }
 .search .tbl-wrap[aria-busy="true"] {
   opacity: 0.7;
@@ -285,7 +284,7 @@
 }
 .search .tag {
   display: inline-block;
-  font: 500 11px var(--font-mono);
+  font: 500 11px var(--font-body);
   padding: 1px 6px;
   border-radius: 4px;
   border: 1px solid var(--line);
@@ -348,7 +347,7 @@
   padding: 0;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 .hlist[aria-busy="true"] {

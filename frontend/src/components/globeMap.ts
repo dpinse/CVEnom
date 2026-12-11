@@ -23,7 +23,7 @@ import {
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { FeatureCollection, Geometry } from "geojson";
-import { CHORO_STEPS, mixColor } from "./geoSummary";
+import { CHORO_MIX, CHORO_TOKENS, mixColor } from "./geoSummary";
 
 // ---- tokens -----------------------------------------------------------------------
 
@@ -31,8 +31,8 @@ export interface GlobeTokens {
   ocean: string;
   land: string;
   border: string;
-  /** The alert colour (--live) the choropleth mixes into the land colour. */
-  alert: string;
+  /** The outlook scale (--o1..--o5) the choropleth mixes into the land colour, one per bucket. */
+  scale: readonly string[];
   /** Outline colour for the hovered / selected country. */
   text: string;
 }
@@ -41,11 +41,15 @@ export type MapMode = "flat" | "globe";
 
 /** Dark-theme values from tokens.css; used only if a custom property cannot be read. */
 const FALLBACK: Readonly<Record<string, string>> = {
-  "--ocean": "#0a1521",
-  "--land": "#2b3f54",
-  "--border-geo": "#4d7093",
-  "--live": "#ff2f45",
-  "--text": "#e6edf5",
+  "--ocean": "#0b1520",
+  "--land": "#2c3e53",
+  "--border-geo": "#3d5166",
+  "--text": "#e6edf4",
+  "--o1": "#c1e6b8",
+  "--o2": "#f2e47a",
+  "--o3": "#eeb45a",
+  "--o4": "#ea7a72",
+  "--o5": "#d98bd9",
 };
 
 /** Read the geo/signal tokens from <html>'s computed style (theme-aware). */
@@ -61,28 +65,28 @@ export function readGlobeTokens(): GlobeTokens {
     ocean: read("--ocean"),
     land: read("--land"),
     border: read("--border-geo"),
-    alert: read("--live"),
+    scale: CHORO_TOKENS.map(read),
     text: read("--text"),
   };
 }
 
 // ---- style ------------------------------------------------------------------------
 
-/** Country fill: --land, with the alert colour mixed in at CHORO_STEPS[bucket] for buckets 0..4. */
+/** Country fill: --land with outlook step b (--o1..--o5) mixed in at CHORO_MIX, for buckets 0..4. */
 export function fillColor(t: GlobeTokens): ExpressionSpecification {
   return [
     "match",
     ["get", "bucket"],
     0,
-    mixColor(t.land, t.alert, CHORO_STEPS[0]),
+    mixColor(t.land, t.scale[0], CHORO_MIX),
     1,
-    mixColor(t.land, t.alert, CHORO_STEPS[1]),
+    mixColor(t.land, t.scale[1], CHORO_MIX),
     2,
-    mixColor(t.land, t.alert, CHORO_STEPS[2]),
+    mixColor(t.land, t.scale[2], CHORO_MIX),
     3,
-    mixColor(t.land, t.alert, CHORO_STEPS[3]),
+    mixColor(t.land, t.scale[3], CHORO_MIX),
     4,
-    mixColor(t.land, t.alert, CHORO_STEPS[4]),
+    mixColor(t.land, t.scale[4], CHORO_MIX),
     t.land,
   ];
 }
@@ -150,6 +154,9 @@ const START_CENTER: Readonly<Record<MapMode, [number, number]>> = { globe: [-30,
 export const CANVAS_LABEL =
   "Interactive threat map. Drag or use the arrow keys to pan; Ctrl or Cmd with scroll, or the plus and minus keys, to zoom. The top countries list beside it is the keyboard route to each country.";
 
+/** Lowest zoom: lets the flat world fit a phone-width stage. */
+const MIN_ZOOM = -1;
+
 /**
  * Zoom at which the globe fills ~85% of the container's shorter side. (MapLibre's globe renders
  * smaller than the Mercator world size at the same zoom; 0.5 was tuned against Firefox output.)
@@ -157,7 +164,8 @@ export const CANVAS_LABEL =
 export function fitZoom(el: HTMLElement, mode: MapMode = "globe"): number {
   if (mode === "flat") {
     // Mercator: the 512 px world fits the container's width (the crop top and bottom is mostly ocean and ice).
-    return el.clientWidth ? Math.max(0, Math.min(3, Math.log2(el.clientWidth / 512))) : 0.5;
+    // Below 512 px (phones) that means a negative zoom, down to MIN_ZOOM, so every continent stays in frame.
+    return el.clientWidth ? Math.max(MIN_ZOOM, Math.min(3, Math.log2(el.clientWidth / 512))) : 0.5;
   }
   const side = Math.min(el.clientWidth, el.clientHeight);
   if (!side) return 1.5;
@@ -226,7 +234,7 @@ function createGlobe(container: HTMLElement, opts: MountOptions): GlobeControlle
     style: baseStyle(tokens, mode),
     center: START_CENTER[mode],
     zoom: fitZoom(container, mode),
-    minZoom: 0,
+    minZoom: MIN_ZOOM,
     maxZoom: 6,
     attributionControl: false,
     maplibreLogo: false,

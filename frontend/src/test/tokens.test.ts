@@ -71,10 +71,15 @@ describe("tokens.css", () => {
   it("honours prefers-color-scheme: light with the same values", () => {
     for (const t of THEMED) expect(media[t], t).toBe(light[t]);
   });
-  it("uses self-hosted Plex families", () => {
-    expect(dark["--font-display"]).toContain("IBM Plex Sans Condensed");
-    expect(dark["--font-body"]).toContain("IBM Plex Sans");
+  it("uses the self-hosted Public Sans and Plex Mono families", () => {
+    expect(dark["--font-display"]).toContain("Public Sans");
+    expect(dark["--font-body"]).toContain("Public Sans");
     expect(dark["--font-mono"]).toContain("IBM Plex Mono");
+  });
+  it("outlook scale chips keep their ink text >= 4.5:1", () => {
+    for (const k of ["--o1", "--o2", "--o3", "--o4", "--o5"]) {
+      expect(contrast(dark["--ink-on-scale"], dark[k]), k).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
 
