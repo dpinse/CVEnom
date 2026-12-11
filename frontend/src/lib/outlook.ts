@@ -19,28 +19,30 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /**
  * The published rule (PRODUCT.md / dashboard brief): new KEV listings are normalised to a weekly rate so every range
- * compares fairly; KEV deadlines are already "this week".
- *   High      deadlines this week >= 3, or >= 8 new KEV listings a week
- *   Moderate  >= 1 new KEV listing and >= 1 deadline this week
- *   Enhanced  >= 1 new KEV listing
+ * compares fairly; KEV deadlines are already "this week". Only CISA listings count (VulnCheck adds ~15 a day, so it
+ * would pin the level); CISA's baseline is ~8 listings and deadlines a week, so High means about double that.
+ *   High      deadlines this week >= 16, or >= 16 new CISA KEV listings a week
+ *   Moderate  >= 1 new CISA KEV listing and >= 1 deadline this week
+ *   Enhanced  >= 1 new CISA KEV listing
  *   Slight    >= 1 public exploit or new critical CVE
  *   Marginal  otherwise
  */
 export function outlookOf(s: SummaryOut, range: RangeKey): Outlook {
   const n = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
-  const kev = n(s.new_kev);
+  const kev = n(s.new_kev_cisa);
   const due = n(s.kev_due_soon);
   const crit = n(s.new_critical);
   const poc = n(s.public_exploits);
-  const weeklyKev = (kev * 7) / RANGE_DAYS[range];
-  const kevText = plural(kev, "new KEV listing", "new KEV listings");
+  // kev_added is a date and the backend counts from today - days, so the window spans days + 1 calendar days.
+  const weeklyKev = (kev * 7) / (RANGE_DAYS[range] + 1);
+  const kevText = plural(kev, "new CISA KEV listing", "new CISA KEV listings");
   const dueText = plural(due, "KEV deadline this week", "KEV deadlines this week");
 
   let level: OutlookLevel;
   let because: string[];
-  if (due >= 3 || weeklyKev >= 8) {
+  if (due >= 16 || weeklyKev >= 16) {
     level = "High";
-    because = [due >= 3 ? dueText : kevText];
+    because = [due >= 16 ? dueText : kevText];
   } else if (kev >= 1 && due >= 1) {
     level = "Moderate";
     because = [kevText, dueText];

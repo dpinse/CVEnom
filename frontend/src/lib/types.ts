@@ -107,6 +107,8 @@ export type LanesOut = Record<Lane, LaneOut>;
 export interface SummaryOut {
   range: string;
   new_kev: number;
+  /** CISA-only subset of new_kev; sets the outlook level. */
+  new_kev_cisa: number;
   kev_due_soon: number;
   new_critical: number;
   public_exploits: number;
