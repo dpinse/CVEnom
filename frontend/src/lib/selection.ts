@@ -71,7 +71,7 @@ export function useSelection() {
   );
   /** Closes the drawer with `replace` history so Back does not re-open it. Keeps `?country=`. */
   const clear = useCallback(() => select(null, { replace: true }), [select]);
-  /** Back to the "Top countries" list. */
+  /** Back to the side panel's list view (warnings or countries). */
   const clearCountry = useCallback(
     () =>
       setSp(

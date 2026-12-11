@@ -35,10 +35,14 @@ export function useMapMode(): [MapMode, (m: MapMode) => void] {
 export function MapPanel({ range }: { range: RangeKey }) {
   const [mode, setMode] = useMapMode();
   const geo = useGeo(range);
-  const active = useMemo(() => {
-    let n = 0;
-    for (const v of countryTotals(Array.isArray(geo.data) ? geo.data : []).values()) if (v > 0) n++;
-    return n;
+  const { active, max } = useMemo(() => {
+    let active = 0;
+    let max = 0;
+    for (const v of countryTotals(Array.isArray(geo.data) ? geo.data : []).values()) {
+      if (v > 0) active++;
+      if (v > max) max = v;
+    }
+    return { active, max };
   }, [geo.data]);
   return (
     <section className="panel mapgrid" aria-label="Threat geography">
@@ -53,7 +57,7 @@ export function MapPanel({ range }: { range: RangeKey }) {
           </div>
         </div>
         <LazyGlobe range={range} mode={mode} />
-        <MapLegend countries={active} rangeLabel={RANGE_LABEL[range]} />
+        <MapLegend countries={active} max={max} rangeLabel={RANGE_LABEL[range]} />
       </div>
       <CountryPanel range={range} />
     </section>

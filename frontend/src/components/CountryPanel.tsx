@@ -3,19 +3,20 @@
  * keyboard route to each country, including those the 110m atlas cannot draw). With `?country=CC`: that country's
  * breakdown by kind, the CVEs linked to it and (signed in only) its latest events.
  */
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "../lib/api";
-import { useGeo, useCountry } from "../lib/queries";
+import { useGeo, useCountry, useLanes } from "../lib/queries";
 import { RANGE_LABEL, type RangeKey } from "../lib/range";
 import { relTime } from "../lib/relTime";
 import { useSelection } from "../lib/selection";
 import { Text } from "../lib/text";
-import type { CountryActivity } from "../lib/types";
+import type { CountryActivity, CveItem, Lane } from "../lib/types";
 import { useNow } from "../lib/useNow";
 import { GeoAttribution, KindSwatch } from "./GlobeChrome";
 import { useGlobe } from "./GlobeContext";
 import { countryName, countryTotals, isGeoKind, KIND_LABEL, rankCountries } from "./geoSummary";
-import { severityOf } from "./LaneRow";
+import { laneMeta, productIssue, severityOf } from "./LaneRow";
+import { LANE_CAP } from "./Lanes";
 import { isRansomwareSource, RansomwareCredit } from "./RansomwareCredit";
 
 export const TOP_COUNTRIES = 8;
@@ -61,7 +62,7 @@ function TopCountries({ range }: { range: RangeKey }) {
           ))}
         </ul>
       )}
-      <p className="muted hint">Select a country on the map or in this list to see what makes up its count.</p>
+      <p className="muted hint foot">Select a country on the map or in this list to see what makes up its count.</p>
     </>
   );
 }
@@ -154,7 +155,7 @@ function CountryBody({
   );
 }
 
-function CountryView({ cc, range }: { cc: string; range: RangeKey }) {
+function CountryView({ cc, range, backTo }: { cc: string; range: RangeKey; backTo: string }) {
   const q = useCountry(cc, range);
   const { select, clearCountry } = useSelection();
   const globe = useGlobe();
@@ -166,7 +167,7 @@ function CountryView({ cc, range }: { cc: string; range: RangeKey }) {
       <div className="side-head">
         <h2>{countryName(cc)}</h2>
         <button type="button" className="back" onClick={clearCountry}>
-          All countries
+          Back to {backTo}
         </button>
       </div>
       {q.isError ? (
@@ -189,11 +190,95 @@ function CountryView({ cc, range }: { cc: string; range: RangeKey }) {
   );
 }
 
+const WARNINGS_PER_LANE = 3;
+const TAG: Partial<Record<Lane, "Warning" | "Watch">> = { EXPLOITED: "Warning", LIKELY: "Watch" };
+
+/**
+ * Exploited CVEs ranked for a warnings list: most news coverage first, then CVSS, with the lane's own order
+ * (newest KEV listing) as the tiebreak. The lane itself stays sorted by KEV date.
+ */
+export function rankWarnings(items: CveItem[]): CveItem[] {
+  return [...items].sort((a, b) => b.recent_story_count - a.recent_story_count || (b.cvss ?? 0) - (a.cvss ?? 0));
+}
+
+/** One-line reason: the lane's leading fact, plus the news count when there is coverage. */
+function warningWhy(item: CveItem, lane: Lane, now: Date): string {
+  const n = item.recent_story_count;
+  const facts = [laneMeta(item, lane, now)[0], n > 0 ? `${n} ${n === 1 ? "story" : "stories"}` : null];
+  return facts.filter(Boolean).join(" · ");
+}
+
+/** The top exploited CVEs as warnings and the top likely-next as watches, each with a one-line reason. */
+function ActiveWarnings({ range }: { range: RangeKey }) {
+  // Same query as the lanes below (same key), so this costs no extra request.
+  const lanes = useLanes(range, LANE_CAP);
+  const now = useNow(60_000);
+  const { select } = useSelection();
+  const items: { item: CveItem; lane: Lane }[] = lanes.data
+    ? (["EXPLOITED", "LIKELY"] as const).flatMap((lane) =>
+        (lane === "EXPLOITED" ? rankWarnings(lanes.data[lane].items) : lanes.data[lane].items)
+          .slice(0, WARNINGS_PER_LANE)
+          .map((item) => ({ item, lane })),
+      )
+    : [];
+  return (
+    <>
+      <div className="side-head">
+        <h2>Active warnings</h2>
+        <span className="muted">{RANGE_LABEL[range]}</span>
+      </div>
+      {lanes.isPending ? (
+        <p className="muted" role="status">
+          Loading warnings…
+        </p>
+      ) : lanes.isError && !lanes.data ? (
+        <p className="muted" role="alert">
+          Warnings are unavailable right now.
+        </p>
+      ) : items.length === 0 ? (
+        <p className="muted">No warnings or watches in the last {RANGE_LABEL[range]}.</p>
+      ) : (
+        <ul className="wlist" aria-label="Active warnings">
+          {items.map(({ item, lane }) => (
+            <li key={item.cve_id}>
+              <button type="button" onClick={() => select({ kind: "cve", id: item.cve_id })}>
+                <span className="lane-tag" data-tag={TAG[lane]}>
+                  {TAG[lane]}
+                </span>
+                <span className="id">{item.cve_id}</span>
+                <span className="t">
+                  <Text value={productIssue(item)} />
+                </span>
+                <span className="why">{warningWhy(item, lane, now)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 export function CountryPanel({ range }: { range: RangeKey }) {
   const { country } = useSelection();
+  const [view, setView] = useState<"warnings" | "countries">("warnings");
   return (
     <aside className="side" aria-label="Country detail">
-      {country ? <CountryView cc={country} range={range} /> : <TopCountries range={range} />}
+      {country ? (
+        <CountryView cc={country} range={range} backTo={view} />
+      ) : (
+        <>
+          <div className="seg side-seg" role="group" aria-label="Side panel view">
+            <button type="button" aria-pressed={view === "warnings"} onClick={() => setView("warnings")}>
+              Warnings
+            </button>
+            <button type="button" aria-pressed={view === "countries"} onClick={() => setView("countries")}>
+              Countries
+            </button>
+          </div>
+          {view === "warnings" ? <ActiveWarnings range={range} /> : <TopCountries range={range} />}
+        </>
+      )}
       <GeoAttribution />
     </aside>
   );
