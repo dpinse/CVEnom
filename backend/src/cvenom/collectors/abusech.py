@@ -23,12 +23,19 @@ from cvenom.collectors.base import (
 )
 from cvenom.config import get_settings
 from cvenom.geoip import GeoIP
-from cvenom.schemas import COUNTRY_RE, NormalizedGeoEvent
+from cvenom.schemas import COUNTRY_RE, NormalizedGeoEvent, NormalizedIndicator
 
 log = logging.getLogger(__name__)
 
 FEODO_URL = "https://feodotracker.abuse.ch/downloads/ipblocklist.json"
 TF_URL = "https://threatfox-api.abuse.ch/api/v1/"
+FEODO_REF = "https://feodotracker.abuse.ch/browse/host/{ip}/"
+TF_REF = "https://threatfox.abuse.ch/ioc/{id}/"
+# ThreatFox ioc_type -> indicator type (ip:port keeps only the IP; the port goes to tags).
+TF_TYPES = {
+    "ip:port": "ip", "domain": "domain", "url": "url",
+    "md5_hash": "md5", "sha1_hash": "sha1", "sha256_hash": "sha256",
+}
 _SKIP = (ValidationError, ValueError, TypeError, AttributeError, KeyError, OverflowError, OSError)
 
 
@@ -112,13 +119,16 @@ class AbuseChCollector(Collector):
         feodo = raw["feodo"]
         if not isinstance(feodo, list):
             raise ValueError(f"{self.name}: unexpected Feodo response shape {type(feodo).__name__}")
-        events = self._feodo(feodo)
+        events, indicators = self._feodo(feodo)
         if raw["threatfox"] is not None:
-            events += self._threatfox(raw["threatfox"])
-        return CollectorResult(geo_events=events)
+            tf_events, tf_indicators = self._threatfox(raw["threatfox"])
+            events += tf_events
+            indicators += tf_indicators
+        return CollectorResult(geo_events=events, indicators=indicators)
 
-    def _feodo(self, records: list) -> list[NormalizedGeoEvent]:
+    def _feodo(self, records: list) -> tuple[list[NormalizedGeoEvent], list[NormalizedIndicator]]:
         events: list[NormalizedGeoEvent] = []
+        indicators: list[NormalizedIndicator] = []
         for rec in records:
             try:
                 ip = str(ipaddress.ip_address(rec["ip_address"]))
@@ -147,20 +157,39 @@ class AbuseChCollector(Collector):
                         },
                     )
                 )
+                first = _parse_dt(rec.get("first_seen")) or observed
+                indicators.append(
+                    NormalizedIndicator(
+                        source="feodo",
+                        type="ip",
+                        value=ip,
+                        malware=malware,
+                        threat="botnet_cc",
+                        tags=[f"port:{port}"],
+                        reference=FEODO_REF.format(ip=ip),
+                        first_seen=min(first, observed),
+                        last_seen=observed,
+                    )
+                )
             except _SKIP as exc:
                 log.warning("%s: skipping bad Feodo record: %s", self.name, exc)
-        return events
+        return events, indicators
 
-    def _threatfox(self, resp: object) -> list[NormalizedGeoEvent]:
+    def _threatfox(self, resp: object) -> tuple[list[NormalizedGeoEvent], list[NormalizedIndicator]]:
         if not isinstance(resp, dict):
             raise ValueError(f"{self.name}: unexpected ThreatFox response shape")
         status = resp.get("query_status")
         if status == "no_result":
-            return []
+            return [], []
         if status != "ok":
             raise ValueError(f"{self.name}: ThreatFox query_status {status!r}")
         events: list[NormalizedGeoEvent] = []
+        indicators: list[NormalizedIndicator] = []
         for ioc in resp.get("data") or []:
+            try:
+                indicators.append(self._tf_indicator(ioc))
+            except _SKIP as exc:
+                log.warning("%s: skipping bad ThreatFox indicator: %s", self.name, exc)
             try:
                 if ioc.get("ioc_type") != "ip:port":
                     continue
@@ -201,4 +230,29 @@ class AbuseChCollector(Collector):
                 )
             except _SKIP as exc:
                 log.warning("%s: skipping bad ThreatFox IOC: %s", self.name, exc)
-        return events
+        return events, indicators
+
+    @staticmethod
+    def _tf_indicator(ioc: dict) -> NormalizedIndicator:
+        kind = TF_TYPES[ioc["ioc_type"]]
+        value, tags = ioc["ioc"], ioc.get("tags")
+        tags = [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []
+        if kind == "ip":
+            value, _, port = value.rpartition(":")
+            tags = [f"port:{port}", *tags]
+        first = _parse_dt(ioc.get("first_seen"))
+        if first is None:
+            raise ValueError("no parseable date")
+        last = _parse_dt(ioc.get("last_seen")) or first
+        return NormalizedIndicator(
+            source="threatfox",
+            type=kind,
+            value=value,
+            malware=ioc.get("malware_printable") or ioc.get("malware"),
+            threat=ioc.get("threat_type"),
+            tags=tags,
+            confidence=ioc.get("confidence_level"),
+            reference=TF_REF.format(id=int(ioc["id"])),
+            first_seen=first,
+            last_seen=max(first, last),
+        )
