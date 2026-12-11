@@ -96,6 +96,19 @@ async def test_country_authed_events_capped_50_newest_first_include_ransomware(d
     assert sum(c["events"] for c in d["counts"]) == 56
 
 
+async def test_country_authed_events_put_older_victims_before_newer_noise(db_session):
+    base = _now() - timedelta(hours=1)
+    geo(db_session, "breach", source="The Hacker News", kind="victim", country_code="TH",
+        label="Thai breach", observed_at=base - timedelta(hours=5))
+    for i in range(60):
+        geo(db_session, f"c{i}", kind="c2", country_code="TH", observed_at=base - timedelta(seconds=i))
+    h, _ = bearer(db_session, mk_user(db_session))
+    ev = (await get(db_session, "/api/geo/TH", headers=h)).json()["events"]
+    assert len(ev) == 50 and ev[0]["label"] == "Thai breach"
+    times = [e["observed_at"] for e in ev[1:]]
+    assert times == sorted(times, reverse=True)
+
+
 async def test_country_anon_second_call_cache_hit_and_authed_bypasses(db_session):
     geo(db_session, "v1", source="ransomware_live", kind="victim", country_code="CA",
         label="Zyxwv Victim")

@@ -15,7 +15,7 @@ ALL_COLLECTORS = {
     "news_zdi", "news_tenable", "news_certcc", "news_ncsc_uk", "news_jvn", "news_sans_isc",
     "news_project_zero", "exploitdb", "circl_osint", "metasploit",
     "urlhaus", "malwarebazaar", "tor_exits", "spamhaus_drop", "misp_actors", "poc_github",
-    "ghsa", "cisa_ics",
+    "ghsa", "cisa_ics", "news_databreaches",
 }
 
 
