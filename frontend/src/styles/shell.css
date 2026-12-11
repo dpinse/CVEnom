@@ -137,7 +137,7 @@ header.command {
   color: var(--text);
   background: transparent;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--radius);
   padding: 7px 13px;
   cursor: pointer;
   text-decoration: none;
@@ -295,6 +295,9 @@ header.command {
   }
   .brand .kicker {
     display: none;
+  }
+  .cspacer {
+    flex-basis: 100%;
   }
   .user-email {
     max-width: 12ch;
