@@ -287,6 +287,7 @@ def test_volume_daily_buckets_and_severity(db_session):
     assert (r["buckets"][-2]["high"], r["buckets"][-2]["med"]) == (1, 1)
     assert r["buckets"][-3]["low"] == 1
     assert r["total"] == 5 and r["unscored"] == 1
+    assert last["unscored"] == 1 and r["buckets"][-2]["unscored"] == 0
     assert cve_volume(db, NOW, "30d")["total"] == 6
 
 

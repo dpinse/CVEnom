@@ -120,11 +120,14 @@ export interface VolumeBucket {
   high: number;
   med: number;
   low: number;
+  /** published in this bucket, no CVSS score yet */
+  unscored: number;
 }
 export interface VolumeOut {
   range: string;
   unit: "hour" | "day";
   buckets: VolumeBucket[];
+  /** scored CVEs only; all CVEs = total + unscored */
   total: number;
   unscored: number;
 }
