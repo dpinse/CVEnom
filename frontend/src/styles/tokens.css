@@ -1,31 +1,33 @@
-/* Design tokens lifted from the approved radar mockup. Dark is the default. */
+/* Design tokens: the threat outlook. Cool grey ground, ink text, a five-step outlook scale. Dark is the night edition. */
 :root {
-  /* chrome: cool graphite */
-  --bg: #0a0e15;
-  --panel: #0d131c;
-  --panel-2: #141d2a;
-  --line: #1c2735;
-  --text: #e9eef4;
-  --muted: #8a97a7;
-  --faint: #7d8a9b;
+  /* chrome: night slate */
+  --bg: #0f1720;
+  --panel: #141e29;
+  --panel-2: #1a2633;
+  --line: #263445;
+  --text: #e6edf4;
+  --muted: #9aa9b9;
+  --faint: #8c9bab;
 
-  /* signal: the only hues */
-  --sev-crit: #ff5663;
-  --sev-high: #ff9a44;
-  --sev-med: #ecc14a;
-  --sev-low: #3dd79a;
-  --live: #ff2f45;
-  --scope: #6fb0d4;
+  /* signal */
+  --sev-crit: #ff6b5e;
+  --sev-high: #f5a04a;
+  --sev-med: #e2c044;
+  --sev-low: #4ccf8f;
+  --live: #ff5a4f;
+  --scope: #79b4e8;
 
   /* geo */
-  --ocean: #0a1521;
-  --land: #2b3f54;
-  --border-geo: #4d7093;
-  --well: #05080d; /* globe stage backdrop */
+  --ocean: #0b1520;
+  --land: #2c3e53;
+  --border-geo: #3d5166;
+  --well: #0b131b; /* globe stage backdrop */
+
+  --on-live: #13202d; /* text on a --live fill */
 
   /* type (self-hosted via @fontsource) */
-  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
-  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-display: "Public Sans", system-ui, sans-serif;
+  --font-body: "Public Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
 
   /* spacing / radius */
@@ -35,42 +37,44 @@
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg: #e9eef4;
+    --bg: #f3f5f8;
     --panel: #ffffff;
-    --panel-2: #eef3f9;
-    --line: #d2dde9;
-    --text: #0f1a27;
-    --muted: #52637a;
-    --faint: #5c6c80;
-    --sev-crit: #c8202f;
-    --sev-high: #a15208;
-    --sev-med: #7f6200;
-    --sev-low: #077a53;
-    --live: #c00f24;
-    --scope: #19729f;
-    --ocean: #bcd4e8;
-    --land: #eef4fa;
-    --border-geo: #7ea3c0;
-    --well: #dce7f1;
+    --panel-2: #eef2f6;
+    --line: #d9e0e8;
+    --text: #1c2733;
+    --muted: #4f5f70;
+    --faint: #56667a;
+    --sev-crit: #b3261e;
+    --sev-high: #9a4700;
+    --sev-med: #735600;
+    --sev-low: #0a7146;
+    --live: #b3261e;
+    --on-live: #ffffff;
+    --scope: #1d5c96;
+    --ocean: #dde7f0;
+    --land: #f8fafc;
+    --border-geo: #b4c3d1;
+    --well: #e8eef4;
   }
 }
 
 :root[data-theme="light"] {
-  --bg: #e9eef4;
+  --bg: #f3f5f8;
   --panel: #ffffff;
-  --panel-2: #eef3f9;
-  --line: #d2dde9;
-  --text: #0f1a27;
-  --muted: #52637a;
-  --faint: #5c6c80;
-  --sev-crit: #c8202f;
-  --sev-high: #a15208;
-  --sev-med: #7f6200;
-  --sev-low: #077a53;
-  --live: #c00f24;
-  --scope: #19729f;
-  --ocean: #bcd4e8;
-  --land: #eef4fa;
-  --border-geo: #7ea3c0;
-  --well: #dce7f1;
+  --panel-2: #eef2f6;
+  --line: #d9e0e8;
+  --text: #1c2733;
+  --muted: #4f5f70;
+  --faint: #56667a;
+  --sev-crit: #b3261e;
+  --sev-high: #9a4700;
+  --sev-med: #735600;
+  --sev-low: #0a7146;
+  --live: #b3261e;
+  --on-live: #ffffff;
+  --scope: #1d5c96;
+  --ocean: #dde7f0;
+  --land: #f8fafc;
+  --border-geo: #b4c3d1;
+  --well: #e8eef4;
 }

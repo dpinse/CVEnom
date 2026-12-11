@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createQueryClient } from "../lib/queries";
 import Dashboard from "../pages/Dashboard";
 import type { CountryActivity, CountryEvent, GeoSummaryItem } from "../lib/types";
-import { lanes, member, server, setupMsw, signIn } from "../test/shell";
-import { CountryPanel } from "./CountryPanel";
+import { item, lanes, member, server, setupMsw, signIn } from "../test/shell";
+import { CountryPanel, rankWarnings } from "./CountryPanel";
 import { DrawerHost } from "./DrawerHost";
 import { MapPanel, useMapMode } from "./MapPanel";
 import { RangeControl } from "./RangeControl";
@@ -101,7 +101,7 @@ describe("CountryPanel: top countries", () => {
   test("lists the top 8 sorted by events, each a button with code, name, bar and count", async () => {
     serveGeo();
     renderAt(<CountryPanel range="7d" />);
-    const list = await screen.findByRole("list", { name: "Top countries" });
+    const list = await showCountries();
     const rows = within(list).getAllByRole("button");
     expect(rows).toHaveLength(8);
     expect(rows.map((b) => b.querySelector(".cc")!.textContent)).toEqual([
@@ -124,7 +124,7 @@ describe("CountryPanel: top countries", () => {
     serveGeo();
     serveCountry(country({ country_code: "SG" }), "SG");
     renderAt(<CountryPanel range="7d" />);
-    const list = await screen.findByRole("list", { name: "Top countries" });
+    const list = await showCountries();
     const first = within(list).getAllByRole("button")[0];
     expect(first).toHaveTextContent("Singapore");
     first.focus();
@@ -136,16 +136,76 @@ describe("CountryPanel: top countries", () => {
   test("empty and failed data show a note, not an empty list", async () => {
     serveGeo([]);
     renderAt(<CountryPanel range="30d" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Countries" }));
     expect(await screen.findByText("No geolocated activity in the last 30 days.")).toBeInTheDocument();
     cleanup();
     server.use(http.get("http://localhost/api/geo", () => HttpResponse.json({ error: "x" }, { status: 500 })));
     renderAt(<CountryPanel range="7d" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Countries" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("unavailable");
   });
 });
 
+/** The side panel opens on Active warnings; switch it to the Top countries list. */
+async function showCountries() {
+  fireEvent.click(await screen.findByRole("button", { name: "Countries" }));
+  return screen.findByRole("list", { name: "Top countries" });
+}
+
+describe("CountryPanel: active warnings", () => {
+  test("is the default view: exploited CVEs are warnings, likely-next are watches; a row opens the CVE", async () => {
+    serveGeo();
+    server.use(
+      http.get("http://localhost/api/lanes", () =>
+        HttpResponse.json(
+          lanes([item({ cve_id: "CVE-2026-1001", kev_added: "2026-12-01" })], {
+            LIKELY: [item({ cve_id: "CVE-2026-2001", kev: false, epss_percentile: 0.97 })],
+          }),
+        ),
+      ),
+    );
+    renderAt(<CountryPanel range="7d" />);
+    const list = await screen.findByRole("list", { name: "Active warnings" });
+    const rows = within(list).getAllByRole("button");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent(/Warning\s*CVE-2026-1001/);
+    expect(rows[1]).toHaveTextContent(/Watch\s*CVE-2026-2001.*EPSS p97/);
+    expect(screen.getByRole("button", { name: "Warnings" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(rows[0]);
+    expect(screen.getByTestId("search")).toHaveTextContent("cve=CVE-2026-1001");
+  });
+
+  test("exploited warnings rank by news coverage, then CVSS, not by newest KEV listing", () => {
+    const ranked = rankWarnings([
+      item({ cve_id: "CVE-2026-0001", kev_added: "2026-12-10", recent_story_count: 0, cvss: 10 }),
+      item({ cve_id: "CVE-2026-0002", kev_added: "2026-12-09", recent_story_count: 2, cvss: 7 }),
+      item({ cve_id: "CVE-2026-0003", kev_added: "2026-12-08", recent_story_count: 13, cvss: 9.8 }),
+      item({ cve_id: "CVE-2026-0004", kev_added: "2026-12-07", recent_story_count: 2, cvss: 9 }),
+    ]).map((i) => i.cve_id);
+    expect(ranked).toEqual(["CVE-2026-0003", "CVE-2026-0004", "CVE-2026-0002", "CVE-2026-0001"]);
+  });
+
+  test("the switch flips to Top countries and back", async () => {
+    serveGeo();
+    server.use(
+      http.get("http://localhost/api/lanes", () =>
+        HttpResponse.json(
+          lanes([item({ cve_id: "CVE-2026-1001", kev_added: "2026-12-01" })], {
+            LIKELY: [item({ cve_id: "CVE-2026-2001", kev: false, epss_percentile: 0.97 })],
+          }),
+        ),
+      ),
+    );
+    renderAt(<CountryPanel range="7d" />);
+    await showCountries();
+    expect(screen.queryByRole("list", { name: "Active warnings" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Warnings" }));
+    expect(await screen.findByRole("list", { name: "Active warnings" })).toBeInTheDocument();
+  });
+});
+
 describe("CountryPanel: one country", () => {
-  test("?country=DE shows the breakdown and CVEs; All countries clears the selection", async () => {
+  test("?country=DE shows the breakdown and CVEs; Back clears the selection", async () => {
     serveCountry(country());
     serveGeo();
     renderAt(<CountryPanel range="7d" />, "/?country=DE&range=7d");
@@ -154,7 +214,7 @@ describe("CountryPanel: one country", () => {
     expect(within(counts).getByText("exploit scanning").closest("div")).toHaveTextContent("12");
     expect(within(counts).getByText("infrastructure outage").closest("div")).toHaveTextContent("2");
     expect(screen.getByRole("button", { name: /CVE-2026-1001/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "All countries" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to warnings" }));
     expect(screen.getByTestId("search")).toHaveTextContent("?range=7d");
     expect(screen.getByTestId("search")).not.toHaveTextContent("country");
   });
@@ -212,7 +272,7 @@ describe("CountryPanel: one country", () => {
     // test and MSW's "error" strategy rejects it inside whichever test runs next.
     serveGeo();
     renderAt(<CountryPanel range="7d" />, "/");
-    await screen.findByRole("list", { name: "Top countries" });
+    await showCountries();
     expect(screen.getByRole("link", { name: "IP geolocation by DB-IP.com" })).toBeInTheDocument();
   });
 
@@ -246,13 +306,20 @@ describe("CountryPanel: one country", () => {
 });
 
 describe("MapPanel", () => {
-  test("legend reads: fewer, five swatches, more alerts, country count and range, with the DB-IP credit", async () => {
+  test("legend labels each outlook swatch with its event counts, then country count and range, with the DB-IP credit", async () => {
     serveGeo([g("US", "scan", 40), g("SG", "scan", 9), g("DE", "scan", 3)]);
     renderAt(<MapPanel range="7d" />);
-    await screen.findByRole("list", { name: "Top countries" });
+    await showCountries();
     const legend = document.querySelector(".map-legend")!;
-    expect(legend.textContent).toMatch(/^fewer\s*more alerts · 3 countries · 7 days/);
-    expect(legend.querySelectorAll(".steps i")).toHaveLength(5);
+    const steps = within(legend as HTMLElement).getByRole("list", { name: "Events per country" });
+    expect([...steps.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "1",
+      "2–6",
+      "7–14",
+      "15–25",
+      "26–40",
+    ]);
+    expect(legend.textContent).toContain("events · 3 countries · 7 days");
     expect(within(legend as HTMLElement).getByRole("link", { name: "IP geolocation by DB-IP.com" })).toHaveAttribute(
       "href",
       "https://db-ip.com/",
@@ -262,7 +329,7 @@ describe("MapPanel", () => {
   test("the legend says 1 country, not 1 countries, and follows the range", async () => {
     serveGeo([g("US", "scan", 40)]);
     renderAt(<MapPanel range="24h" />);
-    await screen.findByRole("list", { name: "Top countries" });
+    await showCountries();
     expect(document.querySelector(".map-legend")!.textContent).toContain("1 country · 24 hours");
   });
 
@@ -323,7 +390,9 @@ describe("SummaryLine", () => {
       ),
     );
     renderAt(<SummaryLine range="7d" />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Last 7 days" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Moderate outlook, last 7 days" })).toBeInTheDocument();
+    expect(screen.getByText("Set by 3 new KEV listings and 2 KEV deadlines this week.")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Level 4 of 5" })).toBeInTheDocument();
     const hrefOf = (name: RegExp) => screen.getByRole("link", { name }).getAttribute("href");
     await waitFor(() => expect(screen.getByRole("link", { name: /new KEV listings/ })).toHaveTextContent("3"));
     expect(hrefOf(/new KEV listings/)).toBe("/threats?status=exploited&added=week");
@@ -390,7 +459,7 @@ describe("Dashboard range wiring", () => {
       for (const k of ["geo", "lanes", "stories/loud", "summary", "volume"]) expect(seen[k], k).toContain("14d");
     });
     expect(screen.getByTestId("map")).toHaveAttribute("data-range", "14d");
-    expect(screen.getByRole("heading", { level: 1, name: "Last 14 days" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: /outlook, last 14 days$/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /new KEV listings/ })).toHaveAttribute(
       "href",
       "/threats?status=exploited&added=14d",
@@ -422,6 +491,6 @@ describe("Dashboard range wiring", () => {
     expect(order[0]).toBe("today");
     expect(order[1]).toBe("panel");
     expect(dash.children.length).toBe(4);
-    await screen.findByRole("list", { name: "Top countries" });
+    await showCountries();
   });
 });

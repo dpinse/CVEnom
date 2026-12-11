@@ -360,9 +360,13 @@ describe("<Globe> map wiring", () => {
     const m = lastMap();
     expect(m.layers.some((l) => l.type === "circle")).toBe(false);
     expect(
-      dataLayers({ ocean: "#000", land: "#2b3f54", border: "#4d7093", alert: "#ff2f45", text: "#fff" }).map(
-        (l) => l.type,
-      ),
+      dataLayers({
+        ocean: "#000",
+        land: "#2b3f54",
+        border: "#4d7093",
+        alert: "#ff2f45",
+        text: "#fff",
+      }).map((l) => l.type),
     ).toEqual(["fill", "line", "line"]);
     const fill = m.layers.find((l) => l.id === "countries")!.paint!["fill-color"] as unknown[];
     expect(fill.slice(0, 2)).toEqual(["match", ["get", "bucket"]]);
