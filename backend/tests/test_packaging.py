@@ -205,6 +205,11 @@ def test_forwarded_allow_ips_defaults_to_gateway_and_nginx(compose):
     assert env["FORWARDED_ALLOW_IPS"] == "${FORWARDED_ALLOW_IPS:-" + GATEWAY + "," + NGINX_IP + "}"
 
 
+def test_api_caps_statement_time_and_workers_do_not(compose):
+    assert compose["services"]["api"]["environment"]["PGOPTIONS"] == "-c statement_timeout=5s"
+    assert "PGOPTIONS" not in (compose["services"]["worker"].get("environment") or {})
+
+
 def test_env_example_trusted_proxy_cidrs_has_gateway_and_nginx():
     m = re.search(r"(?m)^TRUSTED_PROXY_CIDRS=(.*)$", ENV_EXAMPLE.read_text())
     assert m
