@@ -45,7 +45,7 @@ export function isIso2(code: unknown): code is string {
 
 // ---- choropleth ---------------------------------------------------------------
 
-/** Share of the alert colour mixed into the land colour, per bucket 0..4 (darker = more alerts). */
+/** Share of the alert colour (--live) mixed into the land colour, per bucket 0..4 (deeper red = more activity). */
 export const CHORO_STEPS = [0.16, 0.32, 0.5, 0.7, 0.9] as const;
 export type Bucket = 0 | 1 | 2 | 3 | 4;
 
@@ -53,6 +53,17 @@ export type Bucket = 0 | 1 | 2 | 3 | 4;
 export function choroplethBucket(n: number, max: number): Bucket | null {
   if (!(n > 0) || !(max > 0)) return null;
   return Math.min(4, Math.floor(Math.sqrt(n / max) * 5)) as Bucket;
+}
+
+/** The whole-number counts each bucket holds for `max` (the inverse of choroplethBucket); null for an empty bucket. */
+export function bucketRanges(max: number): ([number, number] | null)[] {
+  if (!(max > 0)) return [null, null, null, null, null];
+  const lo = [1, 2, 3, 4].map((b) => Math.max(1, Math.ceil((max * b * b) / 25)));
+  const starts = [1, ...lo];
+  return starts.map((start, b) => {
+    const end = b === 4 ? Math.floor(max) : starts[b + 1] - 1;
+    return start <= end ? [start, end] : null;
+  });
 }
 
 /** Events per valid ISO-2 across all kinds. "XX" (unknown) is skipped; non-finite or negative counts as 0. */

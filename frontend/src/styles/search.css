@@ -168,7 +168,7 @@
 .sempty {
   margin: 0;
   padding: 9px 14px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: var(--panel);
   border: 1px solid var(--line);
   font-size: 13px;
@@ -181,13 +181,12 @@
   margin: 0;
   font-size: 12.5px;
   color: var(--muted);
-  font-family: var(--font-mono);
 }
 .search .tbl-wrap {
   overflow-x: auto;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: var(--radius);
 }
 .search .tbl-wrap[aria-busy="true"] {
   opacity: 0.7;
@@ -285,7 +284,7 @@
 }
 .search .tag {
   display: inline-block;
-  font: 500 11px var(--font-mono);
+  font: 500 11px var(--font-body);
   padding: 1px 6px;
   border-radius: 4px;
   border: 1px solid var(--line);
@@ -353,7 +352,7 @@
   padding: 0;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 .hlist[aria-busy="true"] {
@@ -400,4 +399,68 @@
 }
 .sempty a {
   color: var(--scope);
+}
+
+/* Phones: full-width search, sort hint stays by its select, and each result stacks instead of scrolling sideways. */
+@media (max-width: 640px) {
+  .f-q,
+  .tfilters .f-q input {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .sortbox {
+    margin-left: 0;
+  }
+  /* Grid on table elements: Safari may drop table semantics; each cell still reads in order. */
+  .ttable,
+  .ttable tbody {
+    display: block;
+    min-width: 0;
+  }
+  .ttable thead {
+    display: none;
+  }
+  .srow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "sev id id id"
+      "issue issue issue issue"
+      "sig sig epss added";
+    gap: 4px 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .srow:last-child {
+    border-bottom: 0;
+  }
+  .ttable td {
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    max-width: none;
+  }
+  .srow td:nth-child(1) {
+    grid-area: sev;
+  }
+  .srow td:nth-child(2) {
+    grid-area: id;
+  }
+  .srow td:nth-child(3) {
+    grid-area: issue;
+  }
+  .srow td:nth-child(4) {
+    grid-area: sig;
+  }
+  .srow td:nth-child(5) {
+    grid-area: epss;
+  }
+  .srow td:nth-child(5):not(:empty)::before {
+    content: "EPSS ";
+    color: var(--muted);
+  }
+  .srow td:nth-child(6) {
+    grid-area: added;
+    text-align: right;
+  }
 }
