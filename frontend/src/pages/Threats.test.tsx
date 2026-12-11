@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { item, member, renderAt, server, setupMsw, signIn } from "../test/shell";
-import type { CveListOut, StoryItem, StoryListOut } from "../lib/types";
+import type { ActorListOut, CveListOut, IndicatorListOut, StoryItem, StoryListOut } from "../lib/types";
 import Threats, { DEBOUNCE_MS, parseThreatFilters, toCveQuery } from "./Threats";
 import { parseStoryFilters } from "./ThreatsNews";
 
@@ -597,8 +597,12 @@ describe("Threats tabs", () => {
     fireEvent.keyDown(screen.getByRole("tab", { name: "CVEs" }), { key: "ArrowRight" });
     await waitFor(() => expect(lastUrl).toContain("tab=news"));
     fireEvent.keyDown(screen.getByRole("tab", { name: "News" }), { key: "ArrowRight" });
+    await waitFor(() => expect(lastUrl).toContain("tab=advisories"));
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Advisories" }), { key: "ArrowRight" });
     await waitFor(() => expect(lastUrl).toContain("tab=ransomware"));
-    fireEvent.keyDown(screen.getByRole("tab", { name: "Ransomware" }), { key: "ArrowRight" });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Ransomware" }), { key: "End" });
+    await waitFor(() => expect(lastUrl).toContain("tab=indicators"));
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Indicators" }), { key: "ArrowRight" });
     await waitFor(() => expect(lastUrl).toBe("/threats"));
   });
 });
@@ -728,5 +732,122 @@ describe("News tab", () => {
     storiesApi(() => sList([], 0));
     renderAt(ui, "/threats?tab=news&q=zzz");
     expect(await screen.findByText("No stories match these filters")).toBeInTheDocument();
+  });
+});
+
+describe("Advisories tab", () => {
+  test("asks for kind=advisory with its own search label", async () => {
+    storiesApi(() => sList([story({ title: "lib: open redirect", source: "GitHub Advisories" })]));
+    renderAt(ui, "/threats?tab=advisories");
+    await screen.findByText("lib: open redirect");
+    expect(seenStories[0].get("kind")).toBe("advisory");
+    expect(screen.getByLabelText("Search advisories")).toBeInTheDocument();
+  });
+});
+
+const seenIoc: URLSearchParams[] = [];
+const iocList = (o: Partial<IndicatorListOut> = {}): IndicatorListOut => ({
+  items: [
+    {
+      type: "ip",
+      value: "8.8.8.8",
+      source: "feodo",
+      malware: "QakBot",
+      threat: "botnet_cc",
+      tags: ["port:443"],
+      confidence: null,
+      reference: "https://feodotracker.abuse.ch/browse/host/8.8.8.8/",
+      first_seen: "2026-11-01T00:00:00Z",
+      last_seen: "2026-11-05T00:00:00Z",
+    },
+  ],
+  page: 1,
+  page_size: 50,
+  total: 1,
+  query_kind: "ip",
+  sources: { feodo: 5, tor: 100 },
+  ...o,
+});
+function iocApi(body: () => IndicatorListOut) {
+  seenIoc.length = 0;
+  server.use(
+    http.get("http://localhost/api/indicators", ({ request }) => {
+      seenIoc.push(new URL(request.url).searchParams);
+      return HttpResponse.json(body());
+    }),
+  );
+}
+
+describe("Indicators tab", () => {
+  test("guests get a sign-in notice and no request", async () => {
+    iocApi(() => iocList());
+    renderAt(ui, "/threats?tab=indicators");
+    expect(await screen.findByTestId("indicators-signin")).toHaveTextContent("Sign in to search indicators");
+    expect(seenIoc.length).toBe(0);
+  });
+
+  test("members search; results, the interpretation, source options and the credit show", async () => {
+    signIn(member);
+    iocApi(() => iocList());
+    renderAt(ui, "/threats?tab=indicators&q=8.8.8.8&type=ip");
+    const row = await screen.findByTestId("ioc-row");
+    expect(seenIoc[0].get("q")).toBe("8.8.8.8");
+    expect(seenIoc[0].get("type")).toBe("ip");
+    expect(within(row).getByText("QakBot")).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "Feodo Tracker" })).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByTestId("ioc-kind")).toHaveTextContent("Interpreted as an IP address");
+    expect(screen.getByRole("option", { name: "Tor exits (100)" })).toBeInTheDocument();
+    expect(screen.getByText(/The Spamhaus Project/)).toBeInTheDocument();
+  });
+
+  test("an invalid type param is dropped", async () => {
+    signIn(member);
+    iocApi(() => iocList({ query_kind: "none" }));
+    renderAt(ui, "/threats?tab=indicators&type=bogus");
+    await screen.findByTestId("ioc-row");
+    expect(seenIoc[0].get("type")).toBeNull();
+    expect(screen.queryByTestId("ioc-kind")).toBeNull();
+  });
+});
+
+const seenActors: URLSearchParams[] = [];
+const actorList = (): ActorListOut => ({
+  items: [
+    {
+      id: "5b4ee3ea-eee3-4c8e-8323-85ae32658754",
+      name: "APT28",
+      country: "RU",
+      aliases: ["Fancy Bear", "Sofacy", "Sednit", "Strontium", "Pawn Storm"],
+      mitre_id: "G0007",
+      story_count: 2,
+      last_seen: "2026-11-05T00:00:00Z",
+    },
+  ],
+  page: 1,
+  page_size: 50,
+  total: 1,
+});
+
+describe("Actors tab", () => {
+  test("lists active actors; toggling asks for the whole catalog; a row opens the drawer", async () => {
+    seenActors.length = 0;
+    server.use(
+      http.get("http://localhost/api/actors", ({ request }) => {
+        seenActors.push(new URL(request.url).searchParams);
+        return HttpResponse.json(actorList());
+      }),
+    );
+    renderAt(ui, "/threats?tab=actors");
+    const row = await screen.findByTestId("actor-row");
+    expect(seenActors[0].get("active")).toBeNull();
+    expect(within(row).getByText("+1")).toBeInTheDocument();
+    expect(screen.getByText("Actor catalog: MISP galaxy (CC0)")).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Active in the last 90 days" });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(lastUrl).toContain("all=1"));
+    await waitFor(() => expect(seenActors[seenActors.length - 1].get("active")).toBe("false"));
+    fireEvent.click(within(row).getByText("APT28"));
+    await waitFor(() => expect(lastUrl).toContain("actor=5b4ee3ea-eee3-4c8e-8323-85ae32658754"));
   });
 });

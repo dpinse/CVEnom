@@ -53,6 +53,8 @@ const INVALIDATES = new Map<string, readonly string[]>(
     lanes: ["lanes", "summary", "volume", "cve", "cves"],
     stories: ["loud", "stories", "story", "lanes"],
     geo: ["geo"],
+    indicators: ["indicators"],
+    actors: ["actors", "actor", "cve"],
   }),
 );
 

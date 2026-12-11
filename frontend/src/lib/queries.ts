@@ -10,12 +10,17 @@ import { useSyncExternalStore } from "react";
 import { ApiError, AuthError, RateLimited, api, authStore } from "./api";
 import type { AuthSnapshot } from "./tokenStore";
 import type {
+  ActorDetail,
+  ActorListOut,
+  ActorQuery,
   CountryActivity,
   CveDetail,
   CveListOut,
   CveQuery,
   GeoSummaryItem,
   Health,
+  IndicatorListOut,
+  IndicatorQuery,
   LanesOut,
   LoudStory,
   StoryDetailOut,
@@ -38,6 +43,9 @@ export const qk = {
   stories: (params: StoryQuery) => ["stories", params] as const,
   story: (url: string) => ["story", url] as const,
   country: (cc: string, range: RangeKey) => ["geo", "country", cc, range] as const,
+  indicators: (params: IndicatorQuery) => ["indicators", params] as const,
+  actors: (params: ActorQuery) => ["actors", params] as const,
+  actor: (id: string) => ["actor", id] as const,
   health: () => ["health"] as const,
   sessions: () => ["sessions"] as const,
   /** status only (enabled, remaining count): never the secret or the recovery codes */
@@ -250,14 +258,19 @@ export function useCveSearch(params: CveQuery) {
   });
 }
 
-export function storySearchPath(params: StoryQuery): string {
+/** `base?k=v…`, skipping undefined, null and empty values. */
+function listPath(base: string, params: object): string {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v === undefined || v === null || v === "") continue;
     sp.set(k, String(v));
   }
   const qs = sp.toString();
-  return qs ? `/stories?${qs}` : "/stories";
+  return qs ? `${base}?${qs}` : base;
+}
+
+export function storySearchPath(params: StoryQuery): string {
+  return listPath("/stories", params);
 }
 
 export function useStorySearch(params: StoryQuery) {
@@ -282,5 +295,31 @@ export function useCountry(cc: string | undefined, range: RangeKey) {
     queryKey: qk.country(cc ?? "", range),
     queryFn: ({ signal }) => api<CountryActivity>(`/geo/${encodeURIComponent(cc ?? "")}?range=${range}`, { signal }),
     enabled: !!cc,
+  });
+}
+
+/** Signed-in only: pass `enabled: false` for guests so no 401 is requested. */
+export function useIndicators(params: IndicatorQuery, enabled = true) {
+  return useRead({
+    queryKey: qk.indicators(params),
+    queryFn: ({ signal }) => api<IndicatorListOut>(listPath("/indicators", params), { signal }),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useActors(params: ActorQuery) {
+  return useRead({
+    queryKey: qk.actors(params),
+    queryFn: ({ signal }) => api<ActorListOut>(listPath("/actors", params), { signal }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useActor(id: string | undefined) {
+  return useRead({
+    queryKey: qk.actor(id ?? ""),
+    queryFn: ({ signal }) => api<ActorDetail>(`/actors/${encodeURIComponent(id ?? "")}`, { signal }),
+    enabled: !!id,
   });
 }

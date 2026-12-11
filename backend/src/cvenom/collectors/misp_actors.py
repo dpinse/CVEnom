@@ -67,7 +67,7 @@ class MispActorsCollector(Collector):
                     NormalizedActor(
                         id=v["uuid"],
                         name=v["value"],
-                        aliases=_aliases(meta),
+                        aliases=[a for a in _aliases(meta) if a != v["value"]],
                         country=meta.get("country"),
                         description=v.get("description") or "",
                         mitre_id=_mitre_id(meta),
