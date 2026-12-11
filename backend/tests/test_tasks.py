@@ -14,6 +14,8 @@ ALL_COLLECTORS = {
     "news_talos", "news_unit42", "news_checkpoint", "news_securelist", "news_msft_security",
     "news_zdi", "news_tenable", "news_certcc", "news_ncsc_uk", "news_jvn", "news_sans_isc",
     "news_project_zero", "exploitdb", "circl_osint", "metasploit",
+    "urlhaus", "malwarebazaar", "tor_exits", "spamhaus_drop", "misp_actors", "poc_github",
+    "ghsa", "cisa_ics",
 }
 
 
@@ -115,10 +117,10 @@ def test_purge_geo_job_deletes_only_old(db_session, factory, monkeypatch):
     from cvenom.models import GeoEvent
     now = datetime(2026, 6, 1, tzinfo=timezone.utc)
     _seed_geo(db_session, now)
-    monkeypatch.setattr(tasks, "get_settings", lambda: type("S", (), {"geo_retention_days": 150})())
+    monkeypatch.setattr(tasks, "get_settings", lambda: type("S", (), {"geo_retention_days": 150, "indicator_retention_days": 90})())
     lock = FakeLock()
     out = tasks.purge_geo_job(session_factory=factory, lock=lock, now=now)
-    assert out == {"ok": True, "deleted": 1}
+    assert out == {"ok": True, "deleted": 1, "indicators_deleted": 0}
     left = {e.external_id for e in db_session.scalars(select(GeoEvent))}
     assert left == {"e1", "e2"}
     assert lock.acquired == [("maintenance-purge-geo", 3600)]

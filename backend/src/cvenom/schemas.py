@@ -297,6 +297,8 @@ class NormalizedStory(BaseModel):
     summary: str
     published: datetime
     details: dict = Field(default_factory=dict)  # stored raw; the pipeline sanitizes
+    # CVEs the source names in structured data (advisories); unioned with ids found in the text.
+    cve_ids: list[str] = Field(default_factory=list)
 
     @field_validator("url", mode="before")
     @classmethod
@@ -307,6 +309,25 @@ class NormalizedStory(BaseModel):
     @classmethod
     def _bound_published(cls, value: datetime) -> datetime:
         return bound_datetime(value)
+
+    @field_validator("cve_ids", mode="before")
+    @classmethod
+    def _valid_cve_ids(cls, value: object) -> list[str]:
+        """Keep valid CVE ids only (deduped, max 500); never fails the story."""
+        if not isinstance(value, (list, tuple)):
+            return []
+        kept = []
+        for v in value:
+            try:
+                kept.append(validate_cve_id(v))
+            except ValueError:
+                continue
+        return list(dict.fromkeys(kept))[:500]
+
+
+# Story sources that are vendor/government advisories, not news: they link to CVEs and show in
+# the CVE drawer and the Advisories list, but never count toward Loud or news volume.
+ADVISORY_SOURCES = frozenset({"GitHub Advisories", "CISA ICS"})
 
 
 # fix_released is deliberately absent: no source gives it a date (ruling R13).
@@ -390,3 +411,215 @@ class NormalizedGeoEvent(BaseModel):
     @classmethod
     def _to_utc(cls, value: datetime) -> datetime:
         return bound_datetime(value)
+
+
+# --- Indicators (IOCs) ----------------------------------------------------
+
+IndicatorType = Literal["ip", "cidr", "domain", "url", "md5", "sha1", "sha256"]
+_HASH_LEN = {"md5": 32, "sha1": 40, "sha256": 64}
+_HEX_RE = re.compile(r"[0-9a-f]+", re.ASCII)
+# One LDH label; checked per label (never one regex over the whole name: nested quantifiers
+# over dot-separated input backtrack polynomially).
+_LABEL_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", re.ASCII)
+_TLD_RE = re.compile(r"[a-z]{2,63}|xn--[a-z0-9-]{1,59}", re.ASCII)
+
+
+def is_domain(name: str) -> bool:
+    """Lower-case LDH domain: 4..253 chars, at least two labels, alphabetic (or punycode) TLD."""
+    if not 4 <= len(name) <= 253:
+        return False
+    *labels, tld = name.split(".")
+    return bool(labels) and _TLD_RE.fullmatch(tld) is not None and all(
+        _LABEL_RE.fullmatch(label) for label in labels
+    )
+MAX_INDICATOR_TAGS = 10
+MAX_TAG_LEN = 64
+MAX_LABEL_LEN = 128
+
+
+def _bounded_str(value: object, limit: int) -> str | None:
+    if not isinstance(value, str):
+        return None
+    clean = value.strip()
+    return clean[:limit] if clean and not _CONTROL_CHARS.search(clean) else None
+
+
+def normalize_indicator_value(kind: str, value: object) -> tuple[str, str | None]:
+    """Canonical (value, host) for an indicator; ValueError if it is not a valid ``kind``.
+
+    ip/cidr: ipaddress text (a cidr keeps its network address); domain: lower-case,
+    no trailing dot; url: validate_http_url, host lower-cased; hashes: lower-case hex.
+    """
+    import ipaddress
+
+    if not isinstance(value, str):
+        raise ValueError("indicator value must be a string")
+    text = value.strip()
+    if kind == "ip":
+        ip = ipaddress.ip_address(text.strip("[]"))
+        if not ip.is_global:  # private/reserved addresses in a feed are noise
+            raise ValueError("ip is not globally routable")
+        return str(ip), str(ip)
+    if kind == "cidr":
+        net = ipaddress.ip_network(text, strict=False)
+        if net.prefixlen < 8 or not net.is_global:  # never let a bad row match most IPs
+            raise ValueError("cidr is too broad or not global")
+        return str(net), None
+    if kind == "domain":
+        host = text.lower().rstrip(".")
+        if not is_domain(host) or _is_onion_host(host):
+            raise ValueError("invalid domain")
+        return host, host
+    if kind == "url":
+        url = validate_http_url(text)
+        return url, (urlsplit(url).hostname or "").lower() or None
+    if kind in _HASH_LEN:
+        digest = text.lower()
+        if len(digest) != _HASH_LEN[kind] or not _HEX_RE.fullmatch(digest):
+            raise ValueError(f"invalid {kind}")
+        return digest, None
+    raise ValueError(f"unknown indicator type {kind!r}")
+
+
+class NormalizedIndicator(BaseModel):
+    source: str = Field(min_length=1, max_length=32)
+    type: IndicatorType
+    value: str
+    host: str | None = None  # derived from value; never taken from input
+    malware: str | None = None
+    threat: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    confidence: int | None = Field(default=None, ge=0, le=100)
+    reference: str | None = None
+    first_seen: datetime
+    last_seen: datetime
+
+    @field_validator("value")
+    @classmethod
+    def _canonical(cls, value: str, info) -> str:
+        kind = info.data.get("type")
+        if kind is None:
+            raise ValueError("type is required before value")
+        return normalize_indicator_value(kind, value)[0]
+
+    def model_post_init(self, _ctx) -> None:
+        self.host = normalize_indicator_value(self.type, self.value)[1]
+
+    @field_validator("malware", mode="before")
+    @classmethod
+    def _malware(cls, value: object) -> str | None:
+        return _bounded_str(value, MAX_LABEL_LEN)
+
+    @field_validator("threat", mode="before")
+    @classmethod
+    def _threat(cls, value: object) -> str | None:
+        return _bounded_str(value, 64)
+
+    @field_validator("tags", mode="before")
+    @classmethod
+    def _tags(cls, value: object) -> list[str]:
+        if not isinstance(value, (list, tuple)):
+            return []
+        kept = [t for v in value if (t := _bounded_str(v, MAX_TAG_LEN))]
+        return list(dict.fromkeys(kept))[:MAX_INDICATOR_TAGS]
+
+    @field_validator("confidence", mode="before")
+    @classmethod
+    def _confidence(cls, value: object) -> int | None:
+        # Out-of-range or non-numeric confidence is dropped, never fails the record.
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return int(value) if 0 <= value <= 100 else None
+
+    @field_validator("reference", mode="before")
+    @classmethod
+    def _reference(cls, value: object) -> str | None:
+        try:
+            return None if value is None else validate_http_url(value)
+        except ValueError:
+            return None
+
+    @field_validator("first_seen", "last_seen")
+    @classmethod
+    def _bound_seen(cls, value: datetime) -> datetime:
+        return bound_datetime(value)
+
+    @field_validator("source")
+    @classmethod
+    def _validate_source(cls, value: str) -> str:
+        if _CONTROL_CHARS.search(value):
+            raise ValueError("source contains control characters")
+        return value
+
+
+# --- Threat actors ---------------------------------------------------------
+
+MAX_ACTOR_ALIASES = 50
+MAX_ACTOR_REFS = 10
+MAX_ACTOR_DESCRIPTION = 4000
+MITRE_GROUP_RE = re.compile(r"G\d{4}", re.ASCII)
+
+
+class NormalizedActor(BaseModel):
+    id: str  # MISP galaxy uuid
+    name: str = Field(min_length=1, max_length=MAX_LABEL_LEN)
+    aliases: list[str] = Field(default_factory=list)
+    country: str | None = None
+    description: str = ""
+    mitre_id: str | None = None
+    refs: list[str] = Field(default_factory=list)
+
+    @field_validator("id", mode="before")
+    @classmethod
+    def _uuid(cls, value: object) -> str:
+        import uuid
+
+        return str(uuid.UUID(str(value)))
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name(cls, value: object) -> str:
+        clean = _bounded_str(value, MAX_LABEL_LEN)
+        if clean is None:
+            raise ValueError("actor name is required")
+        return clean
+
+    @field_validator("aliases", mode="before")
+    @classmethod
+    def _aliases(cls, value: object) -> list[str]:
+        if not isinstance(value, (list, tuple)):
+            return []
+        kept = [a for v in value if (a := _bounded_str(v, MAX_LABEL_LEN))]
+        return list(dict.fromkeys(kept))[:MAX_ACTOR_ALIASES]
+
+    @field_validator("country", mode="before")
+    @classmethod
+    def _country(cls, value: object) -> str | None:
+        if isinstance(value, str) and COUNTRY_RE.fullmatch(value.strip().upper()):
+            return value.strip().upper()
+        return None
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _description(cls, value: object) -> str:
+        return value[:MAX_ACTOR_DESCRIPTION] if isinstance(value, str) else ""
+
+    @field_validator("mitre_id", mode="before")
+    @classmethod
+    def _mitre(cls, value: object) -> str | None:
+        return value if isinstance(value, str) and MITRE_GROUP_RE.fullmatch(value) else None
+
+    @field_validator("refs", mode="before")
+    @classmethod
+    def _refs(cls, value: object) -> list[str]:
+        if not isinstance(value, (list, tuple)):
+            return []
+        kept: list[str] = []
+        for v in value:
+            if len(kept) >= MAX_ACTOR_REFS:
+                break
+            try:
+                kept.append(validate_http_url(v))
+            except ValueError:
+                continue
+        return list(dict.fromkeys(kept))

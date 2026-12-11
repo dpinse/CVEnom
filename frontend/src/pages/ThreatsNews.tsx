@@ -72,7 +72,7 @@ function Row({
   );
 }
 
-export type StoryKind = "news" | "ransomware";
+export type StoryKind = "news" | "ransomware" | "advisory";
 
 /** The Ransomware tab: ransomware.live is members-only, so guests get a one-line notice instead of an empty list. */
 export function ThreatsRansomware() {
@@ -89,6 +89,8 @@ export function ThreatsRansomware() {
 
 export default function ThreatsNews({ kind = "news" }: { kind?: StoryKind } = {}) {
   const ransom = kind === "ransomware";
+  const advisory = kind === "advisory";
+  const noun = ransom ? "ransomware activity" : advisory ? "advisories" : "stories";
   const [sp, setSp] = useSearchParams();
   const { select } = useSelection();
   const filters = useMemo(() => parseStoryFilters(sp), [sp]);
@@ -137,10 +139,10 @@ export default function ThreatsNews({ kind = "news" }: { kind?: StoryKind } = {}
       <form className="tfilters" role="search" onSubmit={(e) => e.preventDefault()}>
         <div className="frow">
           <label className="f-q">
-            <span className="sr-only">{ransom ? "Search ransomware activity" : "Search stories"}</span>
+            <span className="sr-only">{`Search ${noun}`}</span>
             <input
               type="search"
-              placeholder={ransom ? "Search victims and groups" : "Search stories"}
+              placeholder={ransom ? "Search victims and groups" : `Search ${noun}`}
               maxLength={MAX_Q}
               value={q.qText}
               onChange={(e) => q.onChange(e.target.value)}
@@ -186,7 +188,9 @@ export default function ThreatsNews({ kind = "news" }: { kind?: StoryKind } = {}
           <OutOfRange />
         ) : (
           <p className="sempty">
-            {ransom ? "No ransomware activity matches these filters" : "No stories match these filters"}
+            {ransom
+              ? "No ransomware activity matches these filters"
+              : `No ${advisory ? "advisories" : "stories"} match these filters`}
           </p>
         ))}
       {items.length > 0 && (
