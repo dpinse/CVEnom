@@ -296,6 +296,24 @@ describe("CountryPanel: one country", () => {
     expect(screen.getByTestId("ransomware-credit")).toBeInTheDocument();
   });
 
+  test("signed in: an event with a story opens that story; one without stays plain text", async () => {
+    signIn(member);
+    serveCountry(
+      country({
+        events: [
+          cev({ label: "Australian insurer suffers data breach", kind: "victim", story_url: "https://news.test/a" }),
+          cev({ label: "Bad link", story_url: "javascript:alert(1)" }),
+        ],
+      }),
+    );
+    renderAt(<CountryPanel range="7d" />, "/?country=DE");
+    const list = await screen.findByTestId("country-events");
+    expect(within(list).queryByRole("button", { name: "Bad link" })).toBeNull();
+    fireEvent.click(within(list).getByRole("button", { name: "Australian insurer suffers data breach" }));
+    const search = new URLSearchParams(screen.getByTestId("search").textContent ?? "");
+    expect(search.get("story")).toBe("https://news.test/a");
+  });
+
   test("no activity, a 404 and a failure each get their own note", async () => {
     serveCountry(country({ counts: [], top_cves: [] }));
     renderAt(<CountryPanel range="7d" />, "/?country=DE");

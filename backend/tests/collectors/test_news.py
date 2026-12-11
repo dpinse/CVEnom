@@ -12,8 +12,8 @@ from sqlalchemy import select
 
 from cvenom.collectors import base
 from cvenom.collectors.base import REGISTRY, CollectorResult
-from cvenom.collectors.news import NewsFeedCollector
-from cvenom.models import Story, StoryCveLink
+from cvenom.collectors.news import NewsFeedCollector, breach_country
+from cvenom.models import GeoEvent, Story, StoryCveLink
 from cvenom.pipeline import ingest
 
 FIX = Path(__file__).parent.parent / "fixtures"
@@ -222,6 +222,7 @@ def test_news_subclasses_registered_base_not():
         "news_jvn": ("https://jvn.jp/en/rss/jvn.rdf", "JVN"),
         "news_sans_isc": ("https://isc.sans.edu/rssfeed_full.xml", "SANS ISC"),
         "news_project_zero": ("https://projectzero.google/feed.xml", "Google Project Zero"),
+        "news_databreaches": ("https://databreaches.net/feed/", "DataBreaches.net"),
     }
     for name, (url, src) in expected.items():
         cls = REGISTRY[name]
@@ -298,3 +299,47 @@ def test_out_of_range_dates_fall_back_to_now_and_do_not_fail():
     after = datetime.now(UTC)
     assert [s.url for s in res.stories] == ["https://a.test/a", "https://a.test/b"]
     assert all(before <= s.published <= after for s in res.stories)
+
+
+@pytest.mark.parametrize(
+    "title,cc",
+    [
+        ("Australian telco Optus confirms data breach", "AU"),
+        ("UK retailer Co-op hit by cyberattack", "GB"),
+        ("Japanese brewer Asahi hacked, production halted", "JP"),
+        ("U.S. hospital chain discloses breach affecting 1M patients", "US"),
+        ("Chinese hackers breach Australian government network", "AU"),
+        ("Russia-linked group hacked Polish water utility", "PL"),
+        ("New Mexico county reports ransomware attack", None),  # not Mexico
+        ("Microsoft patches Windows zero-day", None),  # not a breach
+        ("French and German firms hit by data leak", None),  # ambiguous
+        ("Hackers breach Snowflake customers", None),  # no country
+        ("In Other News: Cyber Command Hack, Chinese Car Ban", None),  # digest
+    ],
+)
+def test_breach_country(title, cc):
+    assert breach_country(title) == cc
+
+
+_BREACH_FEED = b"""<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>
+<item><title>Australian insurer suffers data breach</title><link>https://example.test/a</link>
+<pubDate>Tue, 03 Nov 2026 14:30:00 +0000</pubDate></item>
+<item><title>New CVE in widget</title><link>https://example.test/b</link></item>
+</channel></rss>"""
+
+
+def test_breach_headline_emits_victim_geo_event():
+    res = _Feed().normalize(_BREACH_FEED)
+    assert len(res.stories) == 2
+    [e] = res.geo_events
+    assert (e.kind, e.country_code, e.source) == ("victim", "AU", "Test Source")
+    assert e.story_url == "https://example.test/a"
+    assert e.observed_at == datetime(2026, 11, 3, 14, 30, tzinfo=UTC)
+
+
+def test_breach_geo_event_ingests_and_reingests_once(db_session):
+    for _ in range(2):  # the same feed item polled again must not add a second map event
+        ingest(db_session, _Feed().normalize(_BREACH_FEED))
+    [e] = db_session.scalars(select(GeoEvent).where(GeoEvent.source == "Test Source")).all()
+    assert (e.kind, e.country_code, e.story_url) == ("victim", "AU", "https://example.test/a")
+    assert db_session.scalars(select(Story).where(Story.url == e.story_url)).one()

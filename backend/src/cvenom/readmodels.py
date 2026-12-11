@@ -277,7 +277,8 @@ def country_activity(
             for e in session.execute(
                 select(GeoEvent)
                 .where(*in_window)
-                .order_by(GeoEvent.observed_at.desc(), GeoEvent.id.desc())
+                # Victims (named breached orgs) first: high-volume scan/C2 rows would bury them.
+                .order_by(GeoEvent.kind != "victim", GeoEvent.observed_at.desc(), GeoEvent.id.desc())
                 .limit(50)
             ).scalars()
         ]
