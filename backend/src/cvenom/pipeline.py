@@ -18,16 +18,19 @@ from cvenom.config import get_settings
 from cvenom.db import upsert_cve
 from cvenom.extract import extract_cve_ids, link_story
 from cvenom.ingestutil import _DETAILS_MAX_DEPTH, _ID_CHUNK, _in_chunks, _sanitize_details
-from cvenom.models import AlertEvent, Cve, GeoEvent, Story, StoryCveLink
+from cvenom.actors import ActorMatcher, link_actors, load_matcher, relink_recent_stories
+from cvenom.models import AlertEvent, Cve, GeoEvent, Indicator, Story, StoryCveLink, ThreatActor
 from cvenom.schemas import (
     CVE_ID_RE,
     MAX_AFFECTED_FIELD_LEN,
     MAX_CVSS_VECTOR_LEN,
     AffectedVersion,
     CveReference,
+    NormalizedActor,
     NormalizedCve,
     NormalizedCveEvent,
     NormalizedGeoEvent,
+    NormalizedIndicator,
     NormalizedStory,
 )
 from cvenom.ranges import DEFAULT_RANGE, RangeKey, range_start, range_start_date
@@ -59,8 +62,8 @@ def _retry_unique(session: Session, work: Callable[[], None]) -> None:
                 raise
 
 
-def _ingest_story(session: Session, story: NormalizedStory) -> None:
-    cve_ids = extract_cve_ids(f"{story.title} {story.summary}")  # raw text
+def _ingest_story(session: Session, story: NormalizedStory, matcher: ActorMatcher) -> None:
+    cve_ids = extract_cve_ids(f"{story.title} {story.summary}") | set(story.cve_ids)  # raw text
     title = sanitize_text(story.title)
     summary = sanitize_text(story.summary)
     digest = content_hash(title, summary)
@@ -78,6 +81,7 @@ def _ingest_story(session: Session, story: NormalizedStory) -> None:
     session.add(row)
     session.flush()
     link_story(session, row, cve_ids)
+    link_actors(session, row.id, matcher.find(f"{title} {summary}"))
     if cve_ids:
         # NormalizedCveEvent.source is capped at 64 chars and rejects control characters;
         # same prefix as the migration backfill (left(source, 64)).
@@ -215,6 +219,90 @@ def _upsert_geo_events(session: Session, events: list[NormalizedGeoEvent]) -> No
         session.execute(stmt)
 
 
+_INDICATOR_CHUNK = 500
+
+
+def _upsert_indicators(session: Session, indicators: list[NormalizedIndicator]) -> None:
+    """Chunked upsert keyed on (source, type, value): first_seen keeps the earliest, last_seen
+    the latest; descriptive fields take the incoming value when it is set."""
+    by_key: dict[tuple[str, str, str], dict] = {}
+    for i in indicators:
+        key = (i.source, i.type, i.value)
+        prev = by_key.get(key)
+        by_key[key] = {
+            "source": i.source,
+            "type": i.type,
+            "value": i.value,
+            "host": i.host,
+            "network": i.value if i.type == "cidr" else None,
+            "malware": sanitize_text(i.malware) if i.malware else None,
+            "threat": sanitize_text(i.threat) if i.threat else None,
+            "tags": [sanitize_text(t) for t in i.tags],
+            "confidence": i.confidence,
+            "reference": i.reference,
+            "first_seen": min(i.first_seen, prev["first_seen"]) if prev else i.first_seen,
+            "last_seen": max(i.last_seen, prev["last_seen"]) if prev else i.last_seen,
+        }
+    values = list(by_key.values())
+    table = Indicator.__table__
+    for n in range(0, len(values), _INDICATOR_CHUNK):
+        stmt = pg_insert(Indicator).values(values[n : n + _INDICATOR_CHUNK])
+        ex = stmt.excluded
+        stmt = stmt.on_conflict_do_update(
+            constraint="uq_indicator_source_type_value",
+            set_={
+                "first_seen": func.least(table.c.first_seen, ex.first_seen),
+                "last_seen": func.greatest(table.c.last_seen, ex.last_seen),
+                "malware": func.coalesce(ex.malware, table.c.malware),
+                "threat": func.coalesce(ex.threat, table.c.threat),
+                "tags": ex.tags,
+                "confidence": func.coalesce(ex.confidence, table.c.confidence),
+                "reference": func.coalesce(ex.reference, table.c.reference),
+            },
+        )
+        session.execute(stmt)
+
+
+def purge_old_indicators(session: Session, now: datetime, *, days: int) -> int:
+    """Delete indicators not seen for ``days``; returns the row count. No commit."""
+    cutoff = now - timedelta(days=days)
+    return session.execute(delete(Indicator).where(Indicator.last_seen < cutoff)).rowcount
+
+
+def _sync_actors(session: Session, actors: list[NormalizedActor]) -> None:
+    """Upsert the actor catalog, then re-link recent stories (names or aliases may have changed).
+
+    Actors missing from the catalog are kept: an upstream removal is rare and the links stay
+    useful history.
+    """
+    if not actors:
+        return
+    by_id = {a.id: a for a in actors}
+    rows = [
+        {
+            "id": a.id,
+            "name": sanitize_text(a.name),
+            "aliases": [sanitize_text(x) for x in a.aliases],
+            "country": a.country,
+            "description": sanitize_text(a.description),
+            "mitre_id": a.mitre_id,
+            "refs": a.refs,
+        }
+        for a in by_id.values()
+    ]
+    for n in range(0, len(rows), _INDICATOR_CHUNK):
+        stmt = pg_insert(ThreatActor).values(rows[n : n + _INDICATOR_CHUNK])
+        ex = stmt.excluded
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["id"],
+            set_={c: getattr(ex, c) for c in ("name", "aliases", "country", "description", "mitre_id", "refs")}
+            | {"updated_at": func.now()},
+        )
+        session.execute(stmt)
+    since = datetime.now(timezone.utc) - timedelta(days=get_settings().actor_relink_days)
+    relink_recent_stories(session, load_matcher(session), since)
+
+
 def purge_old_geo_events(session: Session, now: datetime, *, days: int) -> int:
     """Delete geo events observed before ``now - days``; returns the row count. No commit."""
     now = now.replace(tzinfo=timezone.utc) if now.tzinfo is None else now.astimezone(timezone.utc)
@@ -246,8 +334,12 @@ def ingest(session: Session, result: CollectorResult, *, enrich_only: bool = Fal
         for cve in upserted:
             data = _sanitized(cve)
             _retry_unique(session, lambda data=data: upsert_cve(session, data))
-        for story in result.stories:
-            _retry_unique(session, lambda story=story: _ingest_story(session, story))
+        if result.actors is not None:
+            _sync_actors(session, result.actors)
+        if result.stories:
+            matcher = load_matcher(session)
+            for story in result.stories:
+                _retry_unique(session, lambda story=story: _ingest_story(session, story, matcher))
 
     cve_events = derived_events(
         upserted, collector=collector, now=datetime.now(timezone.utc), cfg=get_settings()
@@ -259,6 +351,8 @@ def ingest(session: Session, result: CollectorResult, *, enrich_only: bool = Fal
     # processed regardless of enrich_only.
     if result.geo_events:
         _upsert_geo_events(session, result.geo_events)
+    if result.indicators:
+        _upsert_indicators(session, result.indicators)
 
     session.flush()
     return events

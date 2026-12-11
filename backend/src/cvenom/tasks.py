@@ -18,7 +18,10 @@ from celery.schedules import crontab
 from celery.signals import worker_process_init, worker_ready
 from sqlalchemy import delete, exists, func, or_, select
 
-from cvenom.collectors import abusech, cfradar, circl, dshield, epss, exploitdb, kev, metasploit, news, nvd, osv, ransomware, vulncheck  # noqa: F401  (register)
+from cvenom.collectors import (  # noqa: F401  (register)
+    abusech, advisories, blocklists, cfradar, circl, dshield, epss, exploitdb, kev, malwarebazaar,
+    metasploit, misp_actors, news, nvd, osv, pocgithub, ransomware, urlhaus, vulncheck,
+)
 from cvenom.collectors.base import REGISTRY
 from cvenom.config import get_settings
 from cvenom.db import get_engine, session_scope
@@ -29,7 +32,7 @@ from cvenom.models import (
     AlertDelivery, AlertEvent, CollectorRun, Cve, Invite, SigningKey, UserSession,
 )
 from cvenom.geoip import ASN_FILE, COUNTRY_FILE, refresh_geoip
-from cvenom.pipeline import ingest, persist_events, purge_old_geo_events
+from cvenom.pipeline import ingest, persist_events, purge_old_geo_events, purge_old_indicators
 
 log = logging.getLogger(__name__)
 
@@ -213,7 +216,9 @@ def purge_geo_job(*, session_factory=session_scope, lock: CollectorLock | None =
         now = now if now is not None else datetime.now(timezone.utc)
         with session_factory() as session:
             deleted = purge_old_geo_events(session, now, days=get_settings().geo_retention_days)
-        return {"ok": True, "deleted": deleted}
+            indicators = purge_old_indicators(
+                session, now, days=get_settings().indicator_retention_days)
+        return {"ok": True, "deleted": deleted, "indicators_deleted": indicators}
     finally:
         lock.release(PURGE_GEO_LOCK)
 
