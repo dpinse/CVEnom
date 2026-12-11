@@ -27,7 +27,7 @@ CVEnom is a self-hosted vulnerability and threat radar. It pulls CVE, exploitati
 | Exploit-DB, Metasploit | public exploits: an Exploit-DB entry or a Metasploit `exploit/` module naming a CVE marks it as having a public exploit (Metasploit module index is fetched daily) | none |
 | PoC-in-GitHub | public proof-of-concept repos per CVE: PoC badge, plus a timeline event when a CVE first appears on the list | none |
 | OSV | affected packages | optional (`GITHUB_TOKEN`) |
-| News RSS: Krebs, The Hacker News, BleepingComputer, SecurityWeek, Cisco Talos, Palo Alto Unit 42, Check Point Research, Kaspersky Securelist, Microsoft Security Blog, Zero Day Initiative, Tenable Research, CERT/CC, NCSC UK, JVN, SANS ISC, Google Project Zero | stories linked to CVEs and threat actors | none |
+| News RSS: Krebs, The Hacker News, BleepingComputer, SecurityWeek, Cisco Talos, Palo Alto Unit 42, Check Point Research, Kaspersky Securelist, Microsoft Security Blog, Zero Day Initiative, Tenable Research, CERT/CC, NCSC UK, JVN, SANS ISC, Google Project Zero, DataBreaches.net | stories linked to CVEs and threat actors; breach headlines naming one country become map victim events | none |
 | CIRCL OSINT (MISP feed) | OSINT events that name CVEs, as stories | none |
 | Advisories: GitHub Security Advisories, CISA ICS | advisories linked to CVEs; listed under Threats → Advisories and in the CVE drawer, never counted as news | none (`GITHUB_TOKEN` raises the GitHub rate limit) |
 | MISP galaxy threat actors | actor catalog (aliases, suspected country, MITRE group id); stories naming an actor are linked to it | none |

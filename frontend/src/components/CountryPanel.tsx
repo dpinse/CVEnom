@@ -9,7 +9,7 @@ import { useGeo, useCountry, useLanes } from "../lib/queries";
 import { RANGE_LABEL, type RangeKey } from "../lib/range";
 import { relTime } from "../lib/relTime";
 import { useSelection } from "../lib/selection";
-import { Text } from "../lib/text";
+import { safeHref, Text } from "../lib/text";
 import type { CountryActivity, CveItem, Lane } from "../lib/types";
 import { useNow } from "../lib/useNow";
 import { GeoAttribution, KindSwatch } from "./GlobeChrome";
@@ -69,6 +69,7 @@ function TopCountries({ range }: { range: RangeKey }) {
 
 function Events({ a }: { a: CountryActivity }) {
   const now = useNow();
+  const { select } = useSelection();
   const events = a.events;
   if (events === null) {
     return (
@@ -89,7 +90,18 @@ function Events({ a }: { a: CountryActivity }) {
               {e.label ? (
                 <>
                   {" "}
-                  · <Text value={e.label} />
+                  ·{" "}
+                  {e.story_url && safeHref(e.story_url) !== null ? (
+                    <button
+                      type="button"
+                      className="dlink linkbtn"
+                      onClick={() => select({ kind: "story", url: e.story_url as string })}
+                    >
+                      <Text value={e.label} />
+                    </button>
+                  ) : (
+                    <Text value={e.label} />
+                  )}
                 </>
               ) : null}
             </span>
