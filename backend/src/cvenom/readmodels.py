@@ -12,18 +12,13 @@ from cvenom.ranges import (
     RANGE_DAYS,
     RangeKey,
     range_start,
+    utc,
 )
 from cvenom.scoring import recent_kev_cutoff
 
 
-def _utc(now: datetime) -> datetime:
-    if now.tzinfo is None:
-        return now.replace(tzinfo=timezone.utc)
-    return now.astimezone(timezone.utc)
-
-
 def cve_velocity(session, now: datetime, *, days: int) -> dict:
-    now = _utc(now)
+    now = utc(now)
     today = now.date()
     first = today - timedelta(days=days - 1)
     start = datetime.combine(first, time.min, tzinfo=timezone.utc)
@@ -56,7 +51,7 @@ def cve_velocity(session, now: datetime, *, days: int) -> dict:
 
 def exploited_since(now: datetime, days: int):
     """KEV listed on/after UTC today - days."""
-    return and_(Cve.kev.is_(True), Cve.kev_added >= _utc(now).date() - timedelta(days=days))
+    return and_(Cve.kev.is_(True), Cve.kev_added >= utc(now).date() - timedelta(days=days))
 
 
 def exploited_in_range(now: datetime, rng: RangeKey):
@@ -66,7 +61,7 @@ def exploited_in_range(now: datetime, rng: RangeKey):
 
 def kev_due_within(now: datetime, days: int = 7):
     """KEV CVEs whose due date is in [UTC today, today + days]. Range-independent."""
-    today = _utc(now).date()
+    today = utc(now).date()
     return and_(
         Cve.kev.is_(True),
         Cve.kev_due.is_not(None),
@@ -80,7 +75,7 @@ def fresh_since(now: datetime, days: int):
     return and_(
         Cve.kev.is_not(True),
         Cve.cvss >= get_settings().fresh_cvss_floor,
-        Cve.published >= _utc(now) - timedelta(days=days),
+        Cve.published >= utc(now) - timedelta(days=days),
     )
 
 
@@ -95,7 +90,7 @@ def poc_since(now: datetime, days: int):
         select(CveEvent.id).where(
             CveEvent.cve_id == Cve.cve_id,
             CveEvent.kind == "poc_published",
-            CveEvent.occurred_at >= _utc(now) - timedelta(days=days),
+            CveEvent.occurred_at >= utc(now) - timedelta(days=days),
         )
     )
 
@@ -123,7 +118,7 @@ def summary_counts(session, now: datetime, rng: RangeKey) -> dict:
 
 def cve_volume(session, now: datetime, rng: RangeKey) -> dict:
     """Published-CVE counts per severity bucket (hourly for 24h, else daily)."""
-    now = _utc(now)
+    now = utc(now)
     if rng == "24h":
         unit, step, count = "hour", timedelta(hours=1), 24
         end = now.replace(minute=0, second=0, microsecond=0)
@@ -135,38 +130,33 @@ def cve_volume(session, now: datetime, rng: RangeKey) -> dict:
     stop = first + step * count
     bucket = func.date_trunc(unit, func.timezone("UTC", Cve.published))
     sev = case(
+        (Cve.cvss.is_(None), "unscored"),
         (Cve.cvss >= 9, "crit"),
         (Cve.cvss >= 7, "high"),
         (Cve.cvss >= 4, "med"),
         else_="low",
     )
-    in_window = (Cve.published >= first, Cve.published < stop)
     per: dict[tuple[datetime, str], int] = {
         (r[0].replace(tzinfo=timezone.utc), r[1]): int(r[2])
         for r in session.execute(
             select(bucket, sev, func.count())
-            .where(*in_window, Cve.cvss.is_not(None))
+            .where(Cve.published >= first, Cve.published < stop)
             .group_by(bucket, sev)
         ).all()
     }
     buckets = []
-    total = 0
+    total = unscored = 0
     for i in range(count):
         b = first + step * i
-        row = {k: per.get((b, k), 0) for k in ("crit", "high", "med", "low")}
-        total += sum(row.values())
+        row = {k: per.get((b, k), 0) for k in ("crit", "high", "med", "low", "unscored")}
+        total += row["crit"] + row["high"] + row["med"] + row["low"]
+        unscored += row["unscored"]
         buckets.append({"start": b, **row})
-    unscored = int(
-        session.scalar(
-            select(func.count()).select_from(Cve).where(*in_window, Cve.cvss.is_(None))
-        )
-        or 0
-    )
     return {"range": rng, "unit": unit, "buckets": buckets, "total": total, "unscored": unscored}
 
 
 def geo_summary(session, now: datetime, *, window_hours: int = 24) -> list[dict]:
-    now = _utc(now)
+    now = utc(now)
     since = now - timedelta(hours=window_hours)
     mag = func.sum(GeoEvent.magnitude).label("magnitude")
     rows = session.execute(
@@ -207,7 +197,7 @@ def country_activity(
     up to 5 CVE ids by event count (public aggregate). Events are listed (newest first, max 50) only when
     `include_events`; the counts themselves are public aggregates.
     """
-    now = _utc(now)
+    now = utc(now)
     since = now - timedelta(hours=window_hours)
     in_window = (GeoEvent.country_code == cc, GeoEvent.observed_at >= since)
 
@@ -339,7 +329,7 @@ def loud_stories(
     rng: RangeKey = DEFAULT_RANGE,
     exclude_sources: frozenset[str] = frozenset()
 ) -> list[dict]:
-    now = _utc(now)
+    now = utc(now)
     limit = max(1, min(100, limit))
     conds = [Story.published >= range_start(now, rng)]
     if exclude_sources:
@@ -415,7 +405,7 @@ TRENDING_DAYS = 7
 
 def added_start(now: datetime, added: str) -> datetime | None:
     """Window start for an `added` key (None for `any`)."""
-    return None if added == "any" else _utc(now) - timedelta(days=ADDED_DAYS[added])
+    return None if added == "any" else utc(now) - timedelta(days=ADDED_DAYS[added])
 
 
 def _sev_pred(key: str):

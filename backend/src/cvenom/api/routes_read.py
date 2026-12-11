@@ -35,7 +35,8 @@ from cvenom.readmodels import (
     summary_counts,
 )
 from cvenom.ranges import DEFAULT_RANGE, RANGE_DAYS, RangeKey, range_start
-from cvenom.schemas import CVE_ID_RE, AffectedVersion, validate_http_url
+from cvenom.intel import actors_for_cve
+from cvenom.schemas import ADVISORY_SOURCES, CVE_ID_RE, AffectedVersion, validate_http_url
 from cvenom.scoring import Lane
 
 from .deps import (
@@ -160,7 +161,8 @@ def lanes(
     user: User | None = Depends(current_user),  # gated by the router-level public_or_user
 ) -> dict:
     hidden = restricted_sources(user)  # signed-in requests bypass the response cache
-    views = lane_views(session, _now(), range_, hidden)
+    # Advisories link CVEs but are not news: they never make a CVE Loud.
+    views = lane_views(session, _now(), range_, hidden | ADVISORY_SOURCES)
     capped = {lane: v[:limit] for lane, v in views.items()}
     ids = list({v.cve_id for vs in capped.values() for v in vs})
     rows: dict[str, Cve] = {}
@@ -208,7 +210,10 @@ def _legacy_conds(
     if kev_to is not None:  # inclusive
         conds.append(Cve.kev_added <= kev_to)
     if lane is not None:
-        members = [v.cve_id for v in lane_views(session, _now(), exclude_sources=hidden)[lane]]
+        members = [
+            v.cve_id
+            for v in lane_views(session, _now(), exclude_sources=hidden | ADVISORY_SOURCES)[lane]
+        ]
         conds.append(Cve.cve_id == any_(literal(members, ARRAY(String))))
     return conds
 
@@ -257,7 +262,7 @@ def search_cves(
                 nopatch=nopatch,
                 due=due is not None,
                 q=q if with_q else None,
-                hidden=hidden,
+                hidden=hidden | ADVISORY_SOURCES,
             ),
             *_legacy_conds(
                 session,
@@ -289,7 +294,7 @@ def search_cves(
         sort = "due"
     if sort == "due" and exact_id is None:  # soonest deadline first, KEV only
         conds += [Cve.kev.is_(True), Cve.kev_due.is_not(None)]
-    order = cve_search_order(now, sort, status=status, hidden=hidden)
+    order = cve_search_order(now, sort, status=status, hidden=hidden | ADVISORY_SOURCES)
 
     total = session.scalar(select(func.count()).select_from(Cve).where(*conds)) or 0
     rows = session.scalars(
@@ -300,7 +305,7 @@ def search_cves(
         .offset((page - 1) * page_size)
     ).all()
     ids = [r.cve_id for r in rows]
-    counts = _recent_counts(session, ids, _loud_since(), hidden)
+    counts = _recent_counts(session, ids, _loud_since(), hidden | ADVISORY_SOURCES)
     seen = last_seen_map(session, ids, hidden)
     return {
         "items": [_item(r, counts.get(r.cve_id, 0), seen.get(r.cve_id)) for r in rows],
@@ -407,7 +412,7 @@ def cve_detail(
         .order_by(GeoEvent.observed_at.desc(), GeoEvent.id.desc())
         .limit(100)
     ).all()
-    counts = _recent_counts(session, [cve_id], _loud_since(), hidden)
+    counts = _recent_counts(session, [cve_id], _loud_since(), hidden | ADVISORY_SOURCES)
     seen = last_seen_map(session, [cve_id], hidden)
     events = session.execute(
         select(CveEvent.kind, CveEvent.occurred_at, CveEvent.source, CveEvent.detail)
@@ -470,6 +475,7 @@ def cve_detail(
         "related": [RelatedCve(**r) for r in _related(session, c)],
         "geo_top": [GeoTop(country_code=r[0], events=r[1]) for r in geo_top],
         "updated_at": c.updated_at,
+        "actors": actors_for_cve(session, cve_id, hidden),
     }
 
 
@@ -532,7 +538,8 @@ def stories_loud(
     user: User | None = Depends(current_user),  # gated by the router-level public_or_user
 ) -> list[dict]:
     return loud_stories(
-        session, _now(), limit=limit, rng=range_, exclude_sources=restricted_sources(user)
+        session, _now(), limit=limit, rng=range_,
+        exclude_sources=restricted_sources(user) | ADVISORY_SOURCES,
     )
 
 
@@ -540,7 +547,7 @@ def stories_loud(
 def stories_search(
     q: Annotated[str | None, Query(max_length=200)] = None,
     source: Annotated[str | None, Query(max_length=64)] = None,
-    kind: Literal["news", "ransomware"] = "news",
+    kind: Literal["news", "ransomware", "advisory"] = "news",
     from_: Annotated[date | None, Query(alias="from")] = None,
     to: date | None = None,
     added: AddedKey = "any",
@@ -557,8 +564,10 @@ def stories_search(
     if to is not None and to < date.max:
         end = datetime.combine(to + timedelta(days=1), time.min, tzinfo=UTC)
     hidden = restricted_sources(user)
-    # news excludes ransomware sources; ransomware keeps only them. For anonymous callers the
-    # restricted filter still applies in SQL, so kind=ransomware yields no rows and a zero total.
+    # news excludes ransomware and advisory sources; ransomware/advisory keep only theirs. For
+    # anonymous callers the restricted filter still applies in SQL, so kind=ransomware yields
+    # no rows and a zero total.
+    only = {"ransomware": RESTRICTED_SOURCES, "advisory": ADVISORY_SOURCES}.get(kind, frozenset())
     items, total = search_stories(
         session,
         q=q,
@@ -567,8 +576,8 @@ def stories_search(
         end=end,
         page=page,
         page_size=page_size,
-        exclude_sources=hidden if kind == "ransomware" else hidden | RESTRICTED_SOURCES,
-        include_sources=RESTRICTED_SOURCES if kind == "ransomware" else frozenset(),
+        exclude_sources=hidden if only else hidden | RESTRICTED_SOURCES | ADVISORY_SOURCES,
+        include_sources=only,
     )
     return {"items": items, "page": page, "page_size": page_size, "total": total}
 
