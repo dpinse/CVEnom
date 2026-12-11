@@ -361,7 +361,7 @@ Nothing is published unless every one of those passes. Then:
 
 | Trigger | Images (`ghcr.io/dpinse/cvenom-backend`, `…/cvenom-frontend`) | GitHub release |
 | --- | --- | --- |
-| push to `main` | `:edge`, `:sha-<short>` | the `rolling` prerelease (tag moved to the commit) |
+| push to `main` | `:edge`, `:sha-<short>` | none |
 | push of tag `vX.Y.Z` | `:X.Y.Z`, `:X.Y`, `:latest` | `vX.Y.Z`, with generated notes |
 | push of tag `vX.Y.Z-rc.N` | `:X.Y.Z-rc.N` | `vX.Y.Z-rc.N`, marked prerelease |
 
