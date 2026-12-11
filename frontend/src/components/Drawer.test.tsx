@@ -867,3 +867,83 @@ describe("CveDetail geo country chips", () => {
     expect(screen.getByTestId("search")).not.toHaveTextContent("cve=");
   });
 });
+
+const ACTOR = "5b4ee3ea-eee3-4c8e-8323-85ae32658754";
+const actorDetail = {
+  id: ACTOR,
+  name: "APT28",
+  country: "RU",
+  aliases: ["Fancy Bear", "Sofacy"],
+  mitre_id: "G0007",
+  story_count: 2,
+  last_seen: "2026-11-05T11:00:00Z",
+  description: "Russian &amp; state-sponsored",
+  refs: ["https://attack.mitre.org/groups/G0007", "javascript:alert(1)"],
+  stories: [
+    { title: "APT28 again", url: "https://news.example/a", source: "Example News", published: "2026-11-05T11:00:00Z" },
+  ],
+  cves: [{ cve_id: CVE, cvss: 9.8, kev: true, epss_percentile: 0.9, stories: 1 }],
+};
+
+describe("actor drawer", () => {
+  test("?actor= opens the actor; CVE and story links move the drawer; unsafe refs are removed", async () => {
+    server.use(http.get(`http://localhost/api/actors/${ACTOR}`, () => HttpResponse.json(actorDetail)));
+    server.use(
+      http.get("http://localhost/api/story", () => HttpResponse.json({ error: "not_found" }, { status: 404 })),
+    );
+    renderHost([`/?actor=${ACTOR}`]);
+    const d = await dialog();
+    expect(await within(d).findByText("Russian & state-sponsored")).toBeInTheDocument();
+    expect(within(d).getByRole("heading", { name: "APT28" })).toBeInTheDocument();
+    expect(within(d).getByText("Fancy Bear")).toBeInTheDocument();
+    expect(within(d).getByRole("link", { name: "MITRE G0007" })).toHaveAttribute(
+      "href",
+      "https://attack.mitre.org/groups/G0007/",
+    );
+    expect(within(d).getAllByRole("link", { name: "attack.mitre.org" })).toHaveLength(1);
+    fireEvent.click(within(d).getByRole("button", { name: "APT28 again" }));
+    await waitFor(() => expect(screen.getByTestId("search").textContent).toContain("story="));
+  });
+
+  test("CVE chips in the actor drawer open the CVE", async () => {
+    server.use(http.get(`http://localhost/api/actors/${ACTOR}`, () => HttpResponse.json(actorDetail)));
+    serveCve(detail());
+    renderHost([`/?actor=${ACTOR}`]);
+    fireEvent.click(await screen.findByRole("button", { name: `${CVE} · KEV · 9.8` }));
+    await waitFor(() => expect(screen.getByTestId("search").textContent).toBe(`?cve=${CVE}`));
+  });
+
+  test("a missing actor shows not found", async () => {
+    server.use(
+      http.get(`http://localhost/api/actors/${ACTOR}`, () =>
+        HttpResponse.json({ error: "not_found" }, { status: 404 }),
+      ),
+    );
+    renderHost([`/?actor=${ACTOR}`]);
+    expect(await screen.findByText("Actor not found")).toBeInTheDocument();
+  });
+
+  test("the CVE drawer lists threat actors that open the actor drawer", async () => {
+    serveCve(
+      detail({
+        actors: [
+          { id: ACTOR, name: "APT28", country: "RU" },
+          { id: "bad", name: "X", country: null },
+        ],
+      }),
+    );
+    server.use(http.get(`http://localhost/api/actors/${ACTOR}`, () => HttpResponse.json(actorDetail)));
+    renderHost([`/?cve=${CVE}`]);
+    const chips = await screen.findByTestId("cve-actors");
+    expect(within(chips).getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(within(chips).getByRole("button", { name: "APT28 · RU" }));
+    await waitFor(() => expect(screen.getByTestId("search").textContent).toBe(`?actor=${ACTOR}`));
+  });
+
+  test("no actors, no section", async () => {
+    serveCve(detail());
+    renderHost([`/?cve=${CVE}`]);
+    await screen.findByText("A summary");
+    expect(screen.queryByTestId("cve-actors")).toBeNull();
+  });
+});

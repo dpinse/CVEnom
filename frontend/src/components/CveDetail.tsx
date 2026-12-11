@@ -5,6 +5,7 @@ import { DEFAULT_RANGE, useRange } from "../lib/range";
 import { useCve } from "../lib/queries";
 import { isIso3166Alpha2 } from "../lib/iso3166";
 import { relTime } from "../lib/relTime";
+import { ACTOR_ID_RE, useSelection } from "../lib/selection";
 import { cveOrgUrl, cweUrl, kevUrl, nvdUrl } from "../lib/refLinks";
 import { decodeEntities, ExternalLink, LinkRemoved, safeHref, Text } from "../lib/text";
 import type { CveDetail, GeoEventOut } from "../lib/types";
@@ -137,6 +138,7 @@ export function CveDetailBody({ d }: { d: CveDetail }) {
   const now = useNow();
   const globe = useGlobe();
   const { user, ready } = useAuth();
+  const { select } = useSelection();
   const flown = useRef<string | null>(null);
 
   useEffect(() => {
@@ -169,6 +171,7 @@ export function CveDetailBody({ d }: { d: CveDetail }) {
     (a, b) => (Date.parse(b.published) || 0) - (Date.parse(a.published) || 0),
   );
   const geo = d.geo_events ?? [];
+  const actors = (d.actors ?? []).filter((a) => ACTOR_ID_RE.test(a.id));
   const nvd = nvdUrl(d.cve_id);
   const kevLink = d.kev ? kevUrl(d.cve_id) : null;
   const cveOrg = cveOrgUrl(d.cve_id);
@@ -345,6 +348,24 @@ export function CveDetailBody({ d }: { d: CveDetail }) {
               );
             })}
           </ul>
+        </div>
+      )}
+      {actors.length > 0 && (
+        <div>
+          <div className="seclabel">Threat actors</div>
+          <div className="chips" data-testid="cve-actors">
+            {actors.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className="chip linked"
+                onClick={() => select({ kind: "actor", id: a.id })}
+              >
+                <Text value={a.name} />
+                {a.country && isIso2(a.country) ? ` · ${a.country}` : ""}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {(stories.length > 0 || hiddenStories) && (

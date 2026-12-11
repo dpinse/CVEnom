@@ -47,6 +47,9 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
       GEOIP_DIR: /data/geoip
       REQUIRE_SECRETS_KEY: "true"
+      # libpq reads this: no public query may hold a pooled DB connection past 5 s (api only;
+      # workers and migrations keep the default).
+      PGOPTIONS: "-c statement_timeout=5s"
       # Merge keys are shallow: this block replaces x-app's environment, so repeat the blanks.
       POSTGRES_PASSWORD: ""
       APP_DB_PASSWORD: ""

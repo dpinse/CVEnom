@@ -17,7 +17,7 @@ from sqlalchemy import (
     text,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import CIDR, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, validates
 
 
@@ -151,6 +151,68 @@ class GeoEvent(Base):
         Index("ix_geo_event_observed_at_brin", "observed_at", postgresql_using="brin"),
         Index("ix_geo_event_country_kind", "country_code", "kind"),
     )
+
+
+class Indicator(Base):
+    """An IOC from a threat feed: IP, CIDR, domain, URL or file hash (migration 0010)."""
+
+    __tablename__ = "indicator"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(String(32))
+    type: Mapped[str] = mapped_column(String(16))
+    value: Mapped[str] = mapped_column(Text)
+    # URL/domain/IP host, lower-cased, so a domain or IP search also finds URLs on it.
+    host: Mapped[str | None] = mapped_column(Text)
+    # Set for type "cidr" only: an IP lookup matches the ranges that contain it.
+    network: Mapped[str | None] = mapped_column(CIDR)
+    malware: Mapped[str | None] = mapped_column(Text)
+    threat: Mapped[str | None] = mapped_column(String(64))
+    tags: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    confidence: Mapped[int | None] = mapped_column(Integer)
+    reference: Mapped[str | None] = mapped_column(Text)
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        UniqueConstraint("source", "type", "value", name="uq_indicator_source_type_value"),
+        Index("ix_indicator_value", "value"),
+        Index("ix_indicator_host", "host"),
+        Index("ix_indicator_last_seen", "last_seen"),
+    )
+
+
+class ThreatActor(Base):
+    """A threat actor from the MISP galaxy (id is the galaxy uuid; migration 0010)."""
+
+    __tablename__ = "threat_actor"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    aliases: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    country: Mapped[str | None] = mapped_column(String(2))
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    mitre_id: Mapped[str | None] = mapped_column(String(16))
+    refs: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (Index("ix_threat_actor_name", "name"),)
+
+
+class StoryActorLink(Base):
+    __tablename__ = "story_actor_link"
+
+    story_id: Mapped[int] = mapped_column(
+        ForeignKey("story.id", ondelete="CASCADE"), primary_key=True
+    )
+    actor_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("threat_actor.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+Index("ix_story_actor_link_actor_id", StoryActorLink.actor_id)
 
 
 class User(Base):
