@@ -97,8 +97,8 @@
   height: 9px;
   border-radius: 2px;
   border: 1px solid var(--border-geo);
-  /* --sw is the bucket's outlook token, set from MapLegend; the map paints the same mix (CHORO_MIX) */
-  background: color-mix(in srgb, var(--sw) 85%, var(--land));
+  /* --p is the bucket's share of --live (CHORO_STEPS), set from MapLegend; the map paints the same mix */
+  background: color-mix(in srgb, var(--live) var(--p), var(--land));
 }
 .geo-attrib {
   pointer-events: auto;
