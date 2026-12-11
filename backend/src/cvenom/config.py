@@ -49,7 +49,8 @@ class Settings(BaseSettings):
     max_body_bytes: int = 65536
     rate_anon_per_min: int = 60
     rate_login_per_15min_ip: int = 10
-    rate_login_per_15min_email: int = 10
+    # Well above the per-IP limit: one IP must never be able to lock an address out.
+    rate_login_per_15min_email: int = 100
     rate_authed_per_min: int = 300
     # Failed MFA codes: 5 per 15 minutes, per user AND per IP (fail closed).
     rate_mfa_per_15min_user: int = 5
