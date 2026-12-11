@@ -50,6 +50,9 @@
   gap: 8px;
   align-items: center;
 }
+.map-tools .seg button {
+  font-family: var(--font-body);
+}
 .map-tools .seg {
   background: var(--panel);
 }
@@ -75,16 +78,27 @@
   pointer-events: none;
 }
 .map-legend .steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: inline-flex;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.map-legend .steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .map-legend .steps i {
-  width: 18px;
+  width: 14px;
   height: 9px;
   border-radius: 2px;
   border: 1px solid var(--border-geo);
-  /* --p is each bucket's share of the alert colour (CHORO_STEPS), set from MapLegend; the map paints the same mix */
-  background: color-mix(in srgb, var(--live) var(--p), var(--land));
+  /* --sw is the bucket's outlook token, set from MapLegend; the map paints the same mix (CHORO_MIX) */
+  background: color-mix(in srgb, var(--sw) 85%, var(--land));
 }
 .geo-attrib {
   pointer-events: auto;
@@ -261,7 +275,7 @@
 .clist .bar-mini i {
   display: block;
   height: 100%;
-  background: var(--live);
+  background: var(--muted);
   border-radius: 2px;
 }
 .clist button.cve {
@@ -304,7 +318,6 @@
 }
 .side .kv dd {
   margin: 0;
-  font-family: var(--font-mono);
   text-align: right;
 }
 .evlist {
@@ -322,6 +335,10 @@
 }
 .side .hint {
   margin-top: 2px;
+}
+/* Top countries: the hint and credit settle at the column foot rather than leaving a gap under a short list */
+.side .hint.foot {
+  margin-top: auto;
 }
 
 @media (max-width: 820px) {

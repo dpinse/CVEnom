@@ -10,16 +10,83 @@
   min-width: 0;
 }
 
-/* Summary line (mockup "today") */
+/* Outlook banner: level chip, why, five-step scale, updated stamp; the four counts link to Threats. */
 .today {
+  --lvl: var(--line);
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+  background: color-mix(in srgb, var(--lvl) 12%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--lvl) 55%, var(--line));
+  border-radius: var(--radius);
+}
+.ol-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 26px;
-  align-items: baseline;
+  align-items: center;
+  gap: 12px 18px;
+}
+.ol-chip {
+  background: var(--lvl);
+  color: var(--ink-on-scale);
+  font: 700 20px/1 var(--font-display);
+  text-transform: uppercase;
+  padding: 11px 16px;
+  border-radius: var(--radius);
+  min-width: 64px;
+  text-align: center;
+}
+.ol-title {
+  flex: 1 1 320px;
+  min-width: 0;
 }
 .today h1 {
-  font-size: 22px;
-  margin: 0 6px 0 0;
+  font: 700 24px/1.15 var(--font-display);
+  margin: 0;
+  text-wrap: balance;
+}
+.ol-why {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.ol-meta {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+.ol-scale {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 3px;
+}
+.ol-scale li {
+  color: var(--ink-on-scale);
+  background: var(--c);
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 3px;
+}
+.ol-scale li[aria-current="step"] {
+  color: var(--ink-on-scale);
+  background: var(--c);
+  font-weight: 700;
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+.ol-time {
+  font: 400 12px var(--font-mono);
+  color: var(--muted);
+}
+.ol-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--lvl) 40%, var(--line));
 }
 .today a {
   color: var(--text);
@@ -47,6 +114,15 @@
   outline: 2px solid var(--scope);
   outline-offset: 3px;
   border-radius: 3px;
+}
+@media (max-width: 640px) {
+  .ol-meta {
+    justify-items: start;
+  }
+  .ol-scale li {
+    padding: 3px 5px;
+    font-size: 11px;
+  }
 }
 
 .panel {

@@ -18,7 +18,7 @@ test("dashboard shows the summary line, the map panel, compact lanes that scroll
   page,
 }) => {
   await loaded(page);
-  await expect(page.getByRole("heading", { level: 1, name: "Last 7 days" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Moderate outlook, last 7 days" })).toBeVisible();
   await expect(page.locator(".today")).toBeVisible();
   await expect(page.getByRole("region", { name: "Threat geography" })).toBeVisible();
   for (const k of ["exploited", "likely", "loud", "fresh"]) {
@@ -241,7 +241,7 @@ test.describe("country side panel", () => {
 
   test("the legend and the DB-IP credit show", async ({ page }) => {
     await loaded(page);
-    await expect(page.locator(".map-legend")).toContainText(/more alerts · 5 countries · 7 days/);
+    await expect(page.locator(".map-legend")).toContainText(/events · 5 countries · 7 days/);
     await expect(page.locator(".map-legend").getByRole("link", { name: "IP geolocation by DB-IP.com" })).toBeVisible();
     // The side panel carries its own credit (stacked layouts can scroll the legend away).
     await expect(

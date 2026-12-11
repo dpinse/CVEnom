@@ -5,7 +5,7 @@
  */
 import type { CSSProperties } from "react";
 import { ExternalLink } from "../lib/text";
-import { CHORO_STEPS, type GeoKind, KIND_TOKEN, rankCountries } from "./geoSummary";
+import { bucketRanges, CHORO_TOKENS, type GeoKind, KIND_TOKEN, rankCountries } from "./geoSummary";
 
 /**
  * Colour swatch for a hotspot kind. The colour comes from KIND_TOKEN, the same mapping the map
@@ -34,18 +34,25 @@ export function GeoAttribution() {
   );
 }
 
-/** `fewer [5 swatches] more alerts · N countries · <range>` plus the DB-IP attribution (the mockup's legend). */
-export function MapLegend({ countries, rangeLabel }: { countries: number; rangeLabel: string }) {
+/** The outlook swatches, each labelled with the event counts it covers, plus country count, range and the DB-IP credit. */
+export function MapLegend({ countries, max, rangeLabel }: { countries: number; max: number; rangeLabel: string }) {
+  const ranges = bucketRanges(max);
   return (
     <div className="map-legend">
-      <span>fewer</span>
-      <span className="steps" aria-hidden="true">
-        {CHORO_STEPS.map((p) => (
-          <i key={p} style={{ "--p": `${Math.round(p * 100)}%` } as CSSProperties} />
-        ))}
-      </span>
+      {max > 0 ? (
+        <ul className="steps" aria-label="Events per country">
+          {ranges.map((r, b) =>
+            r ? (
+              <li key={CHORO_TOKENS[b]}>
+                <i style={{ "--sw": `var(${CHORO_TOKENS[b]})` } as CSSProperties} aria-hidden="true" />
+                {r[0] === r[1] ? r[0] : `${r[0]}–${r[1]}`}
+              </li>
+            ) : null,
+          )}
+        </ul>
+      ) : null}
       <span>
-        more alerts · {countries} {countries === 1 ? "country" : "countries"} · {rangeLabel}
+        events · {countries} {countries === 1 ? "country" : "countries"} · {rangeLabel}
       </span>
       <GeoAttribution />
     </div>
