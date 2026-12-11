@@ -14,7 +14,14 @@ from typing import Any
 
 import httpx
 
-from cvenom.schemas import NormalizedCve, NormalizedCveEvent, NormalizedGeoEvent, NormalizedStory
+from cvenom.schemas import (
+    NormalizedActor,
+    NormalizedCve,
+    NormalizedCveEvent,
+    NormalizedGeoEvent,
+    NormalizedIndicator,
+    NormalizedStory,
+)
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +40,9 @@ class CollectorResult:
     events: list[dict] = field(default_factory=list)
     geo_events: list[NormalizedGeoEvent] = field(default_factory=list)
     cve_events: list[NormalizedCveEvent] = field(default_factory=list)
+    indicators: list[NormalizedIndicator] = field(default_factory=list)
+    # None = this collector does not manage actors; a list is the full current catalog.
+    actors: list[NormalizedActor] | None = None
 
 
 class Collector(ABC):
@@ -102,6 +112,7 @@ async def _request(
     follow_redirects: bool = False,
     method: str = "GET",
     json_body: Any = None,
+    form: dict[str, str] | None = None,
 ) -> httpx.Response:
     """GET (or POST with json_body) url (streamed, size-capped), retrying 429/5xx/transport errors.
 
@@ -117,7 +128,7 @@ async def _request(
             last = attempt == attempts - 1
             delay = BACKOFF_BASE * (2**attempt)
             try:
-                async with client.stream(method, url, params=params, json=json_body) as resp:
+                async with client.stream(method, url, params=params, json=json_body, data=form) as resp:
                     status = resp.status_code
                     if status == 429 or status >= 500:
                         if last:
@@ -170,13 +181,14 @@ async def http_get_json(
 async def http_post_json(
     url: str,
     *,
-    json_body: Any,
+    json_body: Any = None,
+    form: dict[str, str] | None = None,
     headers: dict[str, str] | None = None,
     retries: int = 3,
     timeout: float = 20,
     max_bytes: int = 25_000_000,
 ) -> Any:
-    """POST json_body to url and return parsed JSON, retrying 429/5xx/transport errors."""
+    """POST json_body (or a urlencoded form) to url and return parsed JSON, retrying 429/5xx/transport errors."""
     resp = await _request(
         url,
         headers=headers,
@@ -186,6 +198,7 @@ async def http_post_json(
         max_bytes=max_bytes,
         method="POST",
         json_body=json_body,
+        form=form,
     )
     return resp.json()
 

@@ -303,15 +303,15 @@ path is a mounted `redis.conf` or a Docker secret.
 | --- | --- |
 | `NVD_API_KEY` | https://nvd.nist.gov/developers/request-an-api-key |
 | `VULNCHECK_API_TOKEN` | https://vulncheck.com/community |
-| `GITHUB_TOKEN` | https://github.com/settings/tokens (no scopes needed) |
+| `GITHUB_TOKEN` | https://github.com/settings/tokens (no scopes needed). Used by OSV and GitHub Security Advisories. |
 | `MAXMIND_ACCOUNT_ID`, `MAXMIND_LICENSE_KEY` | https://www.maxmind.com/en/geolite2/signup |
 | `CF_RADAR_TOKEN` | Cloudflare dashboard, API Tokens (Radar read) |
 | `ABUSECH_AUTH_KEY` | https://auth.abuse.ch/ |
 | `RANSOMWARE_LIVE_API_KEY` | ransomware.live Pro key (paid). The collector is OFF while this is blank. Polls hourly per their fair-use policy. |
 
 All keys are optional. A blank key means that source is skipped, or runs unauthenticated where it
-supports that: the ransomware.live, Cloudflare Radar and abuse.ch ThreatFox collectors are **off**
-while their key is blank, and DShield and Feodo need no key.
+supports that: the ransomware.live, Cloudflare Radar and abuse.ch ThreatFox, URLhaus and
+MalwareBazaar collectors are **off** while their key is blank, and DShield and Feodo need no key.
 
 ### ransomware.live fair use
 
@@ -331,9 +331,8 @@ while their key is blank, and DShield and Feodo need no key.
 
 `backend/requirements.lock` pins every runtime dependency with sha256 hashes, and the image
 installs it with `pip install --require-hashes`. The build backend (setuptools, wheel) is pinned
-the same way in `backend/build-constraints.lock`, generated with
-`uv pip compile --generate-hashes --python-platform linux --python-version 3.14 --no-header` from a
-file listing `setuptools` and `wheel`; the app is then installed with `--no-build-isolation`. It targets Linux and CPython 3.14. Regenerate from
+the same way in `backend/build-constraints.lock`, compiled from `backend/build-requirements.in`
+with the same flags; the app is then installed with `--no-build-isolation`. It targets Linux and CPython 3.14. Regenerate from
 `backend/` (requires [uv](https://docs.astral.sh/uv/)) after changing `[project] dependencies`:
 
 ```sh
@@ -342,6 +341,10 @@ uv pip compile pyproject.toml --generate-hashes --python-platform linux --python
 
 Then re-add the three-line comment header at the top of the file (it is checked by the tests), run
 the test suite, and rebuild: `docker build -t cvenom-backend backend`.
+
+Dependabot cannot read these files, so `.github/workflows/python-locks.yml` refreshes both every
+Monday with `--upgrade` and opens (or updates) a PR from `deps/python-locks`, with CI dispatched on
+it. It needs "Allow GitHub Actions to create and approve pull requests" under Settings > Actions.
 
 CI scans the lock files and both built images with Trivy on every push (see below).
 

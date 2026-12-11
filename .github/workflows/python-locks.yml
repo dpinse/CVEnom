@@ -1,0 +1,78 @@
+# Weekly refresh of the hash-pinned backend lock files, which Dependabot cannot read.
+#
+# Recompiles backend/requirements.lock and backend/build-constraints.lock with --upgrade (same
+# command as docs/deploy.md). If anything changed, force-pushes the branch deps/python-locks and
+# opens a PR (or refreshes the open one). Pushes made with GITHUB_TOKEN start no workflows, so CI
+# is dispatched on that branch explicitly; its checks then show on the PR.
+#
+# Needs: Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+name: Python lock refresh
+
+on:
+  schedule:
+    - cron: "23 5 * * 1" # Mondays 05:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-lock-refresh
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.14"
+  BRANCH: deps/python-locks
+
+jobs:
+  refresh:
+    name: Refresh lock files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the branch
+      pull-requests: write # open the PR
+      actions: write # dispatch CI on the branch
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv (pinned)
+        run: |
+          printf '%s\n' 'uv==0.13.12 --hash=sha256:b474962e22ab0a1ee00921698763df427e944c166e27b0699c7f87db4dc80f7a' > "$RUNNER_TEMP/uv.txt"
+          python -m pip install --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/uv.txt"
+      - name: Recompile with --upgrade
+        run: |
+          compile() { uv pip compile "$1" --upgrade --generate-hashes --python-platform linux \
+            --python-version "$PYTHON_VERSION" --no-header -q -o "$2"; }
+          header="$(head -n 3 requirements.lock)"  # the hand-written header the tests check
+          compile pyproject.toml requirements.lock
+          { printf '%s\n' "$header"; cat requirements.lock; } > "$RUNNER_TEMP/req" && mv "$RUNNER_TEMP/req" requirements.lock
+          compile build-requirements.in build-constraints.lock
+      - name: Open or update the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then
+            echo "Lock files already current."
+            exit 0
+          fi
+          changes="$(git diff -U0 -- requirements.lock build-constraints.lock | grep -E '^[-+][A-Za-z0-9_.-]+==' | sed 's/ \\$//' | sort -k1.2 || true)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit -qam "chore(deps): refresh backend lock files" -m "$changes"
+          git push --force origin "HEAD:$BRANCH"
+          body="$(printf 'Weekly `uv pip compile --upgrade` of the backend lock files.\n\n```diff\n%s\n```\n\nCI was dispatched on this branch; review its result before merging.' "$changes")"
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr create --base main --head "$BRANCH" --title "chore(deps): refresh backend lock files" --body "$body"
+          else
+            gh pr edit "$BRANCH" --body "$body"
+          fi
+          gh workflow run ci.yml --ref "$BRANCH"
