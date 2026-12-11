@@ -184,7 +184,7 @@ async def test_summary_cached_for_anon(db_session):
     assert b["range"] == "7d" and b["new_kev"] == 1
     assert b["latest_kev_added"] == NOW.date().isoformat()
     assert set(b) == {
-        "range", "new_kev", "kev_due_soon", "new_critical", "public_exploits", "latest_kev_added",
+        "range", "new_kev", "new_kev_cisa", "kev_due_soon", "new_critical", "public_exploits", "latest_kev_added",
     }
 
 
