@@ -45,7 +45,7 @@ WS_AUTH_MAX_BYTES = 4096
 IP_KEY = "cvenom:ws:ip:"
 PING = '{"type":"ping"}'
 SUB_BACKOFF_MAX_S = 30.0
-LIVE_WHAT = frozenset({"lanes", "geo", "stories"})
+LIVE_WHAT = frozenset({"lanes", "geo", "stories", "indicators", "actors"})
 
 # KEYS[1]=bucket; ARGV: now, stale_before, max, ttl, member
 _CONNECT_LUA = """

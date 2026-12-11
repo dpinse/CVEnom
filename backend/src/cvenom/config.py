@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     # KEV/VulnCheck: alert only for entries whose own add date is this recent.
     kev_alert_max_age_days: int = 14
     geo_retention_days: int = 30
+    # Indicators not seen in any feed for this long are purged.
+    indicator_retention_days: int = 90
+    # When the actor catalog changes, stories published this recently are re-linked.
+    actor_relink_days: int = 90
     geoip_dir: str = "data/geoip"
     maxmind_account_id: str | None = None
     maxmind_license_key: SecretStr | None = None
