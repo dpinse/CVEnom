@@ -3,8 +3,7 @@
 #   every push / PR   backend tests, frontend lint+typecheck+unit, Playwright e2e (chromium
 #                     headless, firefox headed under Xvfb),
 #                     Trivy repo scan, both images built and Trivy-scanned (nothing is pushed)
-#   push to main      the above, then the images go to GHCR as :edge and :sha-<short>, and the
-#                     "rolling" GitHub prerelease is moved to that commit
+#   push to main      the above, then the images go to GHCR as :edge and :sha-<short>
 #   push tag v*       the above, then the images go to GHCR as :<version>, :<major>.<minor> and
 #                     (non-prerelease tags only) :latest, and a GitHub release is created
 #
@@ -25,7 +24,7 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   # Superseded branch/PR runs are cancelled; main and tags run to completion so every commit
-  # gets its rolling release and every tag its release.
+  # gets its :edge images and every tag its release.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 env:
@@ -244,48 +243,6 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.image }}
           provenance: mode=max
           sbom: true
-
-  rolling-release:
-    name: Rolling release
-    needs: images
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    # one writer at a time: the newest main commit wins
-    concurrency:
-      group: rolling-release
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Move the rolling tag to this commit
-        run: |
-          git tag -f rolling "$GITHUB_SHA"
-          git push -f origin refs/tags/rolling
-      - name: Release notes
-        env:
-          REPO_OWNER: ${{ github.repository_owner }}
-        run: |
-          short="${GITHUB_SHA::7}"
-          owner="${REPO_OWNER,,}"
-          cat > "$RUNNER_TEMP/notes.md" <<EOF
-          Rolling build of \`main\` at ${GITHUB_SHA}. Replaced on every push to \`main\`; not a stable release.
-
-          \`\`\`
-          docker pull ghcr.io/${owner}/cvenom-backend:sha-${short}
-          docker pull ghcr.io/${owner}/cvenom-frontend:sha-${short}
-          \`\`\`
-
-          \`:edge\` always tracks the newest \`main\` build.
-          EOF
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
-        with:
-          tag_name: rolling
-          name: Rolling (main)
-          body_path: ${{ runner.temp }}/notes.md
-          prerelease: true
-          make_latest: false
 
   release:
     name: Tagged release
