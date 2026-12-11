@@ -210,7 +210,7 @@ async def test_login_limited_by_email_when_ip_rotates(db_session, redis):
 
 
 async def test_one_ip_cannot_lock_an_address_out(db_session, redis):
-    defaults = get_settings().model_fields
+    defaults = type(get_settings()).model_fields
     app = make_app(
         db_session, redis,
         rate_login_per_15min_ip=defaults["rate_login_per_15min_ip"].default,
