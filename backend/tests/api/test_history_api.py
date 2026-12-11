@@ -150,7 +150,8 @@ async def test_stories_newest_first_and_total(db_session):
     b2 = (await get(db_session, "/api/stories?page_size=3&page=2")).json()
     assert [i["url"][-1] for i in b2["items"]] == ["3", "4", "9"]
     assert (await get(db_session, "/api/stories?source=other")).json()["total"] == 1
-    assert (await get(db_session, "/api/stories?source=oth")).json()["total"] == 0  # exact
+    assert (await get(db_session, "/api/stories?source=OTH")).json()["total"] == 1  # partial, any case
+    assert (await get(db_session, "/api/stories?source=o%25")).json()["total"] == 0  # % is literal
     for bad in ("page=0", "page=10001", "page_size=0", "page_size=101", "q=" + "a" * 201,
                 "source=" + "a" * 65):
         assert (await get(db_session, f"/api/stories?{bad}")).status_code == 422
