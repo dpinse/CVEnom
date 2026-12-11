@@ -82,6 +82,7 @@ describe("parseThreatFilters", () => {
       nopatch: false,
       sort: "newest",
       page: 1,
+      published: undefined,
     });
   });
 
@@ -308,6 +309,22 @@ describe("Threats page (CVEs)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove filter: KEV due within 7 days" }));
     await waitFor(() => expect(lastUrl).not.toContain("due="));
     expect(screen.queryByRole("list", { name: "Active filters" })).toBeNull();
+  });
+
+  test("published day (volume chart drill-in) sends from/to and shows a removable chip", async () => {
+    expect(parseThreatFilters(new URLSearchParams("published=2026-02-30")).published).toBeUndefined();
+    expect(parseThreatFilters(new URLSearchParams("published=junk")).published).toBeUndefined();
+    expect(toCveQuery(parseThreatFilters(new URLSearchParams("published=2026-10-01")))).toMatchObject({
+      from: "2026-10-01",
+      to: "2026-10-01",
+    });
+    api(() => list());
+    renderAt(ui, "/threats?published=2026-10-01");
+    await screen.findByText("CVE-2026-0001");
+    expect(seen[0].get("from")).toBe("2026-10-01");
+    expect(seen[0].get("to")).toBe("2026-10-01");
+    fireEvent.click(screen.getByRole("button", { name: "Remove filter: Published Oct 1, 2026" }));
+    await waitFor(() => expect(lastUrl).toBe("/threats"));
   });
 
   test("sort select shows a description and writes only non-default values", async () => {

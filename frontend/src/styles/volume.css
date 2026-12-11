@@ -20,8 +20,7 @@
   font-size: 14px;
 }
 .vol-total,
-.vol-msg,
-.vol-foot {
+.vol-msg {
   color: var(--muted);
   font-size: 12px;
   margin: 0;
@@ -40,10 +39,56 @@
   border-radius: 2px;
   margin-right: 4px;
 }
+/* y-axis labels in a left gutter; the plot area holds the svg, the tooltip and the x ticks */
+.vol-plot {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px;
+}
+.vol-y {
+  position: relative;
+  height: 92px;
+  min-width: 2ch;
+  font: 10px var(--font-mono);
+  color: var(--muted);
+  text-align: right;
+}
+.vol-y span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  line-height: 1;
+}
+.vol-area {
+  position: relative;
+  min-width: 0;
+}
 .vol svg {
   display: block;
   width: 100%;
   height: 92px;
+  overflow: visible;
+}
+.vol-grid {
+  stroke: var(--line);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.vol-bar {
+  cursor: pointer;
+  outline: none;
+}
+.vol-hit {
+  fill: transparent;
+  stroke: none !important;
+}
+.vol-bar[data-active] .vol-hit {
+  fill: var(--panel-2);
+}
+.vol-bar:focus-visible .vol-hit {
+  fill: var(--panel-2);
+  stroke: var(--scope) !important;
+  stroke-width: 2px;
 }
 /* Opaque segments with a hairline of panel colour between them, so adjacent severities never read as overlapping. */
 .vol rect {
@@ -68,11 +113,85 @@
   fill: var(--sev-low);
   background: var(--sev-low);
 }
+.vol-unscored {
+  fill: var(--faint);
+  background: var(--faint);
+}
 .vol-axis {
-  display: flex;
-  justify-content: space-between;
+  position: relative;
+  height: 12px;
+  margin-top: 4px;
   font: 10px var(--font-mono);
   color: var(--muted);
+}
+.vol-axis span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.vol-axis span:first-child {
+  transform: none;
+}
+.vol-axis span:last-child {
+  transform: translateX(-100%);
+}
+.vol-tip {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+  min-width: 150px;
+  padding: 8px 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+  font-size: 11.5px;
+  color: var(--text);
+}
+.vol-tip[data-side="right"] {
+  transform: translateX(12px);
+}
+.vol-tip[data-side="left"] {
+  transform: translateX(calc(-100% - 12px));
+}
+.vol-tip strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+.vol-tip dl {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.vol-tip dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.vol-tip dt {
+  color: var(--muted);
+}
+.vol-tip dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.vol-tip .vol-tip-total {
+  margin-top: 2px;
+  padding-top: 3px;
+  border-top: 1px solid var(--line);
+}
+.vol-tip .vol-tip-total dt {
+  color: var(--text);
+}
+.vol-tip-hint {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 10.5px;
 }
 .vol-state {
   justify-content: center;
