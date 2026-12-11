@@ -14,6 +14,12 @@ html {
   color-scheme: light;
 }
 
+/* Default for links without their own class style, so none fall back to the browser's blue/purple. */
+a {
+  color: var(--scope);
+  text-underline-offset: 2px;
+}
+
 body {
   margin: 0;
   background: var(--bg);
