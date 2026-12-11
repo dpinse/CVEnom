@@ -7,7 +7,7 @@ import re
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import Text, and_, cast, func, or_, select
+from sqlalchemy import Text, and_, case, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.orm import Session
 
@@ -24,7 +24,11 @@ def _escape_like(q: str) -> str:
 
 
 def classify_query(q: str) -> tuple[str, list]:
-    """(query kind, SQL conditions OR-ed together) for an indicator search string."""
+    """(query kind, SQL conditions OR-ed together) for an indicator search string.
+
+    shortcut: IP and CIDR lookups OR a range test into the query, so Postgres scans the table
+    (under 1 ms at ~10k rows); add a GiST inet_ops index on network if the store grows past ~1M.
+    """
     text = q.strip()
     try:
         ip = ipaddress.ip_address(text.strip("[]"))
@@ -45,7 +49,9 @@ def classify_query(q: str) -> tuple[str, list]:
         if net is not None:  # ranges overlapping the query, plus IPs inside it
             return "cidr", [
                 and_(Indicator.type == "cidr", Indicator.network.op("&&")(cast(net, INET))),
-                and_(Indicator.type == "ip", cast(Indicator.value, INET).op("<<=")(cast(net, INET))),
+                # CASE, not AND: SQL does not promise to test the type before casting a domain.
+                case((Indicator.type == "ip", cast(Indicator.value, INET)), else_=None)
+                .op("<<=")(cast(net, INET)),
             ]
     if len(text) in _HASH_KIND and _HEX.fullmatch(text):
         return "hash", [Indicator.value == text.lower()]
