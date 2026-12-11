@@ -303,15 +303,15 @@ path is a mounted `redis.conf` or a Docker secret.
 | --- | --- |
 | `NVD_API_KEY` | https://nvd.nist.gov/developers/request-an-api-key |
 | `VULNCHECK_API_TOKEN` | https://vulncheck.com/community |
-| `GITHUB_TOKEN` | https://github.com/settings/tokens (no scopes needed) |
+| `GITHUB_TOKEN` | https://github.com/settings/tokens (no scopes needed). Used by OSV and GitHub Security Advisories. |
 | `MAXMIND_ACCOUNT_ID`, `MAXMIND_LICENSE_KEY` | https://www.maxmind.com/en/geolite2/signup |
 | `CF_RADAR_TOKEN` | Cloudflare dashboard, API Tokens (Radar read) |
 | `ABUSECH_AUTH_KEY` | https://auth.abuse.ch/ |
 | `RANSOMWARE_LIVE_API_KEY` | ransomware.live Pro key (paid). The collector is OFF while this is blank. Polls hourly per their fair-use policy. |
 
 All keys are optional. A blank key means that source is skipped, or runs unauthenticated where it
-supports that: the ransomware.live, Cloudflare Radar and abuse.ch ThreatFox collectors are **off**
-while their key is blank, and DShield and Feodo need no key.
+supports that: the ransomware.live, Cloudflare Radar and abuse.ch ThreatFox, URLhaus and
+MalwareBazaar collectors are **off** while their key is blank, and DShield and Feodo need no key.
 
 ### ransomware.live fair use
 
