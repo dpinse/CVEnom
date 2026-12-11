@@ -418,11 +418,20 @@ class NormalizedGeoEvent(BaseModel):
 IndicatorType = Literal["ip", "cidr", "domain", "url", "md5", "sha1", "sha256"]
 _HASH_LEN = {"md5": 32, "sha1": 40, "sha256": 64}
 _HEX_RE = re.compile(r"[0-9a-f]+", re.ASCII)
-# LDH labels, at least one dot, alphabetic TLD (punycode allowed); no wildcards or IPs.
-DOMAIN_RE = re.compile(
-    r"(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})",
-    re.ASCII,
-)
+# One LDH label; checked per label (never one regex over the whole name: nested quantifiers
+# over dot-separated input backtrack polynomially).
+_LABEL_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", re.ASCII)
+_TLD_RE = re.compile(r"[a-z]{2,63}|xn--[a-z0-9-]{1,59}", re.ASCII)
+
+
+def is_domain(name: str) -> bool:
+    """Lower-case LDH domain: 4..253 chars, at least two labels, alphabetic (or punycode) TLD."""
+    if not 4 <= len(name) <= 253:
+        return False
+    *labels, tld = name.split(".")
+    return bool(labels) and _TLD_RE.fullmatch(tld) is not None and all(
+        _LABEL_RE.fullmatch(label) for label in labels
+    )
 MAX_INDICATOR_TAGS = 10
 MAX_TAG_LEN = 64
 MAX_LABEL_LEN = 128
@@ -458,7 +467,7 @@ def normalize_indicator_value(kind: str, value: object) -> tuple[str, str | None
         return str(net), None
     if kind == "domain":
         host = text.lower().rstrip(".")
-        if not DOMAIN_RE.fullmatch(host) or _is_onion_host(host):
+        if not is_domain(host) or _is_onion_host(host):
             raise ValueError("invalid domain")
         return host, host
     if kind == "url":

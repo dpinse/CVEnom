@@ -44,6 +44,19 @@ def test_indicator_rejects_bad_values(kind, raw):
         normalize_indicator_value(kind, raw)
 
 
+def test_domain_check_is_linear_on_hostile_input():
+    import time
+
+    from cvenom.schemas import is_domain
+
+    start = time.perf_counter()
+    assert not is_domain("0." * 120 + "!")
+    assert not is_domain("a" * 5000)
+    assert is_domain("xn--80ak6aa92e.com") and is_domain("a-b.example.co")
+    assert not is_domain("-a.example.com") and not is_domain("example.123") and not is_domain("example")
+    assert time.perf_counter() - start < 0.1
+
+
 def test_normalized_indicator_bounds_fields():
     i = NormalizedIndicator(
         source="s", type="domain", value="A.example.com", malware="  ", tags=["x"] * 3 + ["y\x00"],
