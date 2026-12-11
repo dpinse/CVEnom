@@ -18,11 +18,19 @@ interface LaneDef {
   key: Lane;
   k: "exploited" | "likely" | "loud" | "fresh";
   title: string;
+  /** Outlook vocabulary: exploited is a warning, likely-next a watch. */
+  tag?: "Warning" | "Watch";
   sub: string;
 }
 export const DEFS: LaneDef[] = [
-  { key: "EXPLOITED", k: "exploited", title: "Exploited now", sub: "Added to CISA KEV or VulnCheck KEV" },
-  { key: "LIKELY", k: "likely", title: "Likely next", sub: "Not yet exploited, EPSS ≥ p95" },
+  {
+    key: "EXPLOITED",
+    k: "exploited",
+    title: "Exploited now",
+    tag: "Warning",
+    sub: "Added to CISA KEV or VulnCheck KEV",
+  },
+  { key: "LIKELY", k: "likely", title: "Likely next", tag: "Watch", sub: "Not yet exploited, EPSS ≥ p95" },
   { key: "LOUD", k: "loud", title: "Loud now", sub: "CVEs the news is covering" },
   { key: "FRESH", k: "fresh", title: "Fresh criticals", sub: "New, CVSS ≥ 9, not yet exploited" },
 ];
@@ -114,6 +122,7 @@ export function LanesView({
               <header className="lane-head">
                 <span className="tick" aria-hidden="true" />
                 <h2 id={headId}>{d.title}</h2>
+                {d.tag && <span className="lane-tag">{d.tag}</span>}
                 <span className="n">
                   {showSkeleton ? "" : total}
                   {!showSkeleton && <span className="sr-only"> in range</span>}
