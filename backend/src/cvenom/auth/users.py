@@ -1,4 +1,3 @@
-import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -6,6 +5,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from cvenom.auth import sha256_hex
 from cvenom.auth.passwords import (
     DUMMY_HASH,
     hash_password,
@@ -64,10 +64,6 @@ def create_admin(session: Session, email: str, pw: str, *, force: bool = False) 
     return user
 
 
-def _hash_token(raw: str) -> str:
-    return hashlib.sha256(raw.encode()).hexdigest()
-
-
 def create_invite(
     session: Session,
     admin: User,
@@ -87,7 +83,7 @@ def create_invite(
         Invite(
             email=_norm(email),
             role=role,
-            token_hash=_hash_token(raw),
+            token_hash=sha256_hex(raw),
             expires_at=(now or _utcnow()) + timedelta(hours=ttl_hours),
             created_by=admin.id,
             purpose=purpose,
@@ -102,7 +98,7 @@ def accept_invite(
 ) -> User:
     now = now or _utcnow()
     invite = session.scalars(
-        select(Invite).where(Invite.token_hash == _hash_token(token)).with_for_update()
+        select(Invite).where(Invite.token_hash == sha256_hex(token)).with_for_update()
     ).one_or_none()
     if invite is None or invite.used_at is not None or invite.expires_at <= now:
         raise InvalidInvite()

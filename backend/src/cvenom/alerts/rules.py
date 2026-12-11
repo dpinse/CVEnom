@@ -12,7 +12,7 @@ class RuleInvalid(ValueError):
     """Generic rule validation failure (message never echoes input)."""
 
 
-def _has_control(s: str) -> bool:
+def has_control(s: str) -> bool:
     return any(ord(c) < 0x20 or ord(c) == 0x7F or 0x80 <= ord(c) <= 0x9F for c in s)
 
 
@@ -35,7 +35,7 @@ def validate_rule(
         if threshold is not None or keyword is None:
             raise RuleInvalid("invalid keyword rule")
         kw = keyword.strip()
-        if not 1 <= len(kw) <= KEYWORD_MAX or _has_control(kw):
+        if not 1 <= len(kw) <= KEYWORD_MAX or has_control(kw):
             raise RuleInvalid("invalid keyword")
         return None, kw
     raise RuleInvalid("invalid kind")

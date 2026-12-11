@@ -11,6 +11,7 @@ CVEnom is a self-hosted vulnerability and threat radar. It pulls CVE, exploitati
   - **Fresh criticals:** newly published, CVSS 9 or above.
 - **CVE and story detail.** A drawer shows scores, affected products, related stories and geo activity. You can share a link straight to a CVE.
 - **Live updates** over a WebSocket, so the page refreshes when new data arrives.
+- **Threat intel.** Threats has tabs for advisories, threat actors (each with the CVEs and stories that name it) and, for signed-in users, an indicator search: paste an IP, CIDR range, domain, URL or file hash, or a malware name, and see every feed that has flagged it.
 - **Alerts.** Admins write rules that fire when a CVE joins KEV: any KEV listing, CVSS minimum, EPSS minimum, or a keyword. Matches go out by email (SMTP) or by HMAC-signed webhooks, which work with Slack, Discord and generic receivers. Deliveries are deduplicated, retried with backoff, and can be tested from the UI.
 - **Users.** Admins and members, invite links, password resets, session management, and user deactivation.
 - **Public or private.** By default anyone can view the read-only radar, and signing in adds the rest. Set `PUBLIC_READ=false` to put everything behind the login.
@@ -24,10 +25,15 @@ CVEnom is a self-hosted vulnerability and threat radar. It pulls CVE, exploitati
 | VulnCheck KEV | earlier known-exploited signal | `VULNCHECK_API_TOKEN` (free; skipped without it) |
 | FIRST EPSS | exploit prediction scores | none |
 | Exploit-DB, Metasploit | public exploits: an Exploit-DB entry or a Metasploit `exploit/` module naming a CVE marks it as having a public exploit (Metasploit module index is fetched daily) | none |
+| PoC-in-GitHub | public proof-of-concept repos per CVE: PoC badge, plus a timeline event when a CVE first appears on the list | none |
 | OSV | affected packages | optional (`GITHUB_TOKEN`) |
-| News RSS: Krebs, The Hacker News, BleepingComputer, SecurityWeek | stories linked to CVEs | none |
+| News RSS: Krebs, The Hacker News, BleepingComputer, SecurityWeek, Cisco Talos, Palo Alto Unit 42, Check Point Research, Kaspersky Securelist, Microsoft Security Blog, Zero Day Initiative, Tenable Research, CERT/CC, NCSC UK, JVN, SANS ISC, Google Project Zero | stories linked to CVEs and threat actors | none |
+| CIRCL OSINT (MISP feed) | OSINT events that name CVEs, as stories | none |
+| Advisories: GitHub Security Advisories, CISA ICS | advisories linked to CVEs; listed under Threats → Advisories and in the CVE drawer, never counted as news | none (`GITHUB_TOKEN` raises the GitHub rate limit) |
+| MISP galaxy threat actors | actor catalog (aliases, suspected country, MITRE group id); stories naming an actor are linked to it | none |
 | DShield | scanning activity by country | none |
-| abuse.ch | Feodo Tracker (botnet C2): no key needed. ThreatFox: needs a key | `ABUSECH_AUTH_KEY` (ThreatFox only) |
+| abuse.ch | Feodo Tracker (botnet C2): no key needed. ThreatFox, URLhaus and MalwareBazaar: need a key. All feed the indicator search; Feodo and ThreatFox also feed the globe | `ABUSECH_AUTH_KEY` (all but Feodo) |
+| Tor Project, Spamhaus DROP/DROPv6 | Tor exit IPs and hijacked IP ranges for the indicator search (DROP is fetched twice a day, as Spamhaus asks) | none |
 | Cloudflare Radar | outages and BGP events | `CF_RADAR_TOKEN` (off without it) |
 | ransomware.live | ransomware victim posts | `RANSOMWARE_LIVE_API_KEY`, the Pro key (off without it) |
 | MaxMind GeoLite2 | IP to country, so activity appears on the globe | `MAXMIND_ACCOUNT_ID`, `MAXMIND_LICENSE_KEY` (free) |

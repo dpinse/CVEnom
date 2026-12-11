@@ -4,9 +4,14 @@ import { isIso3166Alpha2 } from "./iso3166";
 import { safeHref } from "./text";
 
 export type Selection =
-  { kind: "cve"; id: string } | { kind: "story"; url: string | null } | { kind: "country"; cc: string };
+  | { kind: "cve"; id: string }
+  | { kind: "story"; url: string | null }
+  | { kind: "country"; cc: string }
+  | { kind: "actor"; id: string };
 
 export const CVE_ID_RE = /^CVE-\d{4}-\d{4,7}$/;
+/** Actor ids are MISP galaxy UUIDs (lower-case, as the API returns them). */
+export const ACTOR_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Pure parser: validates `cve` and `story` params; anything invalid is ignored. */
 export function parseSelection(sp: URLSearchParams): Selection | null {
@@ -19,6 +24,8 @@ export function parseSelection(sp: URLSearchParams): Selection | null {
     // opens the drawer, in its not-found state (url null).
     return { kind: "story", url: safeHref(story) !== null ? story : null };
   }
+  const actor = sp.get("actor");
+  if (actor !== null && ACTOR_ID_RE.test(actor)) return { kind: "actor", id: actor };
   const country = sp.get("country");
   if (country !== null && isIso3166Alpha2(country)) return { kind: "country", cc: country };
   return null;
@@ -31,7 +38,7 @@ export function parseCountry(sp: URLSearchParams): string | null {
 }
 
 /**
- * Reads and writes the selection through `?cve=` / `?story=` (the drawer) and `?country=` (the dashboard side panel).
+ * Reads and writes the selection through `?cve=` / `?story=` / `?actor=` (the drawer) and `?country=` (the dashboard side panel).
  * Selecting or closing a CVE or story keeps `?country=`, so opening a CVE from the country panel preserves it (R7).
  */
 export function useSelection() {
@@ -45,7 +52,9 @@ export function useSelection() {
           const next = new URLSearchParams(prev);
           next.delete("cve");
           next.delete("story");
+          next.delete("actor");
           if (s?.kind === "cve" && CVE_ID_RE.test(s.id)) next.set("cve", s.id);
+          else if (s?.kind === "actor" && ACTOR_ID_RE.test(s.id)) next.set("actor", s.id);
           else if (s?.kind === "story") {
             // Write the original string (see parseSelection); safeHref only decides whether it is written at all.
             if (s.url !== null && safeHref(s.url) !== null) next.set("story", s.url);

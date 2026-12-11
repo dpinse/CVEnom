@@ -18,7 +18,10 @@ from celery.schedules import crontab
 from celery.signals import worker_process_init, worker_ready
 from sqlalchemy import delete, exists, func, or_, select
 
-from cvenom.collectors import abusech, cfradar, circl, dshield, epss, exploitdb, kev, metasploit, news, nvd, osv, ransomware, vulncheck  # noqa: F401  (register)
+from cvenom.collectors import (  # noqa: F401  (register)
+    abusech, advisories, blocklists, cfradar, circl, dshield, epss, exploitdb, kev, malwarebazaar,
+    metasploit, misp_actors, news, nvd, osv, pocgithub, ransomware, urlhaus, vulncheck,
+)
 from cvenom.collectors.base import REGISTRY
 from cvenom.config import get_settings
 from cvenom.db import get_engine, session_scope
@@ -29,7 +32,7 @@ from cvenom.models import (
     AlertDelivery, AlertEvent, CollectorRun, Cve, Invite, SigningKey, UserSession,
 )
 from cvenom.geoip import ASN_FILE, COUNTRY_FILE, refresh_geoip
-from cvenom.pipeline import ingest, persist_events, purge_old_geo_events
+from cvenom.pipeline import ingest, persist_events, purge_old_geo_events, purge_old_indicators
 
 log = logging.getLogger(__name__)
 
@@ -98,6 +101,14 @@ class RedisLock:
         self.client.eval(_RELEASE_LUA, 1, LOCK_PREFIX + name, self._token)
 
 
+def _release(lock: CollectorLock, name: str) -> None:
+    """Release, never raise: the run's result is already committed, and the TTL frees the lock."""
+    try:
+        lock.release(name)
+    except Exception as exc:
+        log.warning("lock release failed for %s: %s", name, type(exc).__name__)
+
+
 def _publish_live(what: list[str]) -> None:
     live.publish(_default_redis_client(), what)
 
@@ -152,7 +163,7 @@ def run_collector(name: str, *, session_factory=session_scope, lock: CollectorLo
                 log.warning("live publish failed: %s", type(exc).__name__)
         return summary
     finally:
-        lock.release(name)
+        _release(lock, name)
 
 
 @celery_app.task(name="cvenom.tasks.run_collector_task")
@@ -200,7 +211,7 @@ def refresh_geoip_job(*, lock: CollectorLock | None = None, force: bool = False)
             log.warning("geoip refresh failed: %s", type(exc).__name__)
         return {"ok": False}
     finally:
-        lock.release(GEOIP_LOCK)
+        _release(lock, GEOIP_LOCK)
 
 
 def purge_geo_job(*, session_factory=session_scope, lock: CollectorLock | None = None,
@@ -213,9 +224,11 @@ def purge_geo_job(*, session_factory=session_scope, lock: CollectorLock | None =
         now = now if now is not None else datetime.now(timezone.utc)
         with session_factory() as session:
             deleted = purge_old_geo_events(session, now, days=get_settings().geo_retention_days)
-        return {"ok": True, "deleted": deleted}
+            indicators = purge_old_indicators(
+                session, now, days=get_settings().indicator_retention_days)
+        return {"ok": True, "deleted": deleted, "indicators_deleted": indicators}
     finally:
-        lock.release(PURGE_GEO_LOCK)
+        _release(lock, PURGE_GEO_LOCK)
 
 
 @celery_app.task(name="cvenom.tasks.refresh_geoip_task")
@@ -311,10 +324,7 @@ def alerts_dispatch_job(*, lock: CollectorLock | None = None, session_factory=se
                   "".join(traceback.format_tb(exc.__traceback__)))
         return {"ok": False}
     finally:
-        try:
-            lock.release(ALERTS_DISPATCH_LOCK)
-        except Exception as exc:
-            log.warning("alerts dispatch lock release failed: %s", type(exc).__name__)
+        _release(lock, ALERTS_DISPATCH_LOCK)
 
 
 def _purge_rows(session, now: datetime) -> dict:
@@ -358,10 +368,7 @@ def purge_sessions_job(*, lock: CollectorLock | None = None, session_factory=ses
             counts = _purge_rows(session, now)
         return {"ok": True, **counts}
     finally:
-        try:
-            lock.release(PURGE_SESSIONS_LOCK)
-        except Exception as exc:
-            log.warning("session purge lock release failed: %s", type(exc).__name__)
+        _release(lock, PURGE_SESSIONS_LOCK)
 
 
 @celery_app.task(name="cvenom.tasks.alerts_dispatch_task")
@@ -379,13 +386,18 @@ beat_schedule = {
         "task": run_collector_task.name,
         "schedule": cls.cadence_seconds,
         "args": (n,),
+        # Drop a queued run once the next one is due: a down worker must not build a backlog.
+        "options": {"expires": cls.cadence_seconds},
     }
     for n, cls in REGISTRY.items()
 }
-beat_schedule["maintenance-geoip"] = {"task": refresh_geoip_task.name, "schedule": crontab(minute=17, hour="*/6")}
-beat_schedule["maintenance-purge-geo"] = {"task": purge_geo_task.name, "schedule": crontab(minute=23)}
+beat_schedule["maintenance-geoip"] = {"task": refresh_geoip_task.name, "schedule": crontab(minute=17, hour="*/6"),
+                                      "options": {"expires": 6 * 3600}}
+beat_schedule["maintenance-purge-geo"] = {"task": purge_geo_task.name, "schedule": crontab(minute=23),
+                                          "options": {"expires": 3600}}
 # expires: if workers are down, stale 60 s ticks are discarded instead of piling up.
 beat_schedule["alerts-dispatch"] = {"task": alerts_dispatch_task.name, "schedule": 60.0,
                                     "options": {"expires": 55}}
-beat_schedule["maintenance-purge-sessions"] = {"task": purge_sessions_task.name, "schedule": crontab(minute=41, hour=3)}
+beat_schedule["maintenance-purge-sessions"] = {"task": purge_sessions_task.name, "schedule": crontab(minute=41, hour=3),
+                                               "options": {"expires": 24 * 3600}}
 celery_app.conf.beat_schedule = beat_schedule

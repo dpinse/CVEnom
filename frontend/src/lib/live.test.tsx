@@ -97,6 +97,9 @@ function setup(o: { publicRead?: boolean; token?: string | null; refresh?: () =>
     stories: qk.stories({ q: "x" }),
     story: qk.story("https://x.test/a"),
     country: qk.country("DE", "7d"),
+    indicators: qk.indicators({ q: "x" }),
+    actors: qk.actors({ q: "x" }),
+    actor: qk.actor("a"),
   };
   for (const [name, queryKey] of Object.entries(keys)) {
     counts[name] = 0;
@@ -224,6 +227,20 @@ describe("messages and invalidation", () => {
     last().msg({ type: "updated", what: ["geo"] });
     await vi.advanceTimersByTimeAsync(600);
     for (const k of ["geo", "country"]) expect(r.counts[k]).toBe(before[k] + 1);
+    r.ctl.stop();
+  });
+
+  test("indicators -> indicators only; actors -> actors, actor and cve", async () => {
+    const r = await live({ publicRead: true });
+    const before = { ...r.counts };
+    last().msg({ type: "updated", what: ["indicators"] });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(r.counts.indicators).toBe(before.indicators + 1);
+    for (const k of ["actors", "actor", "cve", "lanes"]) expect(r.counts[k]).toBe(before[k]);
+    last().msg({ type: "updated", what: ["actors"] });
+    await vi.advanceTimersByTimeAsync(600);
+    for (const k of ["actors", "actor", "cve"]) expect(r.counts[k]).toBe(before[k] + 1);
+    expect(r.counts.cves).toBe(before.cves);
     r.ctl.stop();
   });
 

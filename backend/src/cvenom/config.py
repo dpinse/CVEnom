@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     # KEV/VulnCheck: alert only for entries whose own add date is this recent.
     kev_alert_max_age_days: int = 14
     geo_retention_days: int = 30
+    # Indicators not seen in any feed for this long are purged.
+    indicator_retention_days: int = 90
+    # When the actor catalog changes, stories published this recently are re-linked.
+    actor_relink_days: int = 90
     geoip_dir: str = "data/geoip"
     maxmind_account_id: str | None = None
     maxmind_license_key: SecretStr | None = None
@@ -49,7 +53,8 @@ class Settings(BaseSettings):
     max_body_bytes: int = 65536
     rate_anon_per_min: int = 60
     rate_login_per_15min_ip: int = 10
-    rate_login_per_15min_email: int = 10
+    # Well above the per-IP limit: one IP must never be able to lock an address out.
+    rate_login_per_15min_email: int = 100
     rate_authed_per_min: int = 300
     # Failed MFA codes: 5 per 15 minutes, per user AND per IP (fail closed).
     rate_mfa_per_15min_user: int = 5
