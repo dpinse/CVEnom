@@ -209,6 +209,21 @@ async def test_login_limited_by_email_when_ip_rotates(db_session, redis):
     assert not any("example" in k.lower() for k in keys)  # no PII in keys
 
 
+async def test_one_ip_cannot_lock_an_address_out(db_session, redis):
+    defaults = type(get_settings()).model_fields
+    app = make_app(
+        db_session, redis,
+        rate_login_per_15min_ip=defaults["rate_login_per_15min_ip"].default,
+        rate_login_per_15min_email=defaults["rate_login_per_15min_email"].default,
+    )
+    async with client(app, ("6.6.6.6", 1)) as c:
+        while (await c.post("/t/login", json={"email": "admin@x.com"})).status_code == 200:
+            pass
+    async with client(app, ("1.2.3.4", 1)) as c:
+        r = await c.post("/t/login", json={"email": "admin@x.com"})
+    assert r.status_code == 200
+
+
 # ------------------------------------------------------------ redis down
 
 

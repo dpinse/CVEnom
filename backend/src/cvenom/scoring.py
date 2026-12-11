@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from enum import Enum
 
 from cvenom.config import Settings
-from cvenom.ranges import DEFAULT_RANGE, RangeKey, range_start, range_start_date
+from cvenom.ranges import DEFAULT_RANGE, RangeKey, range_start, range_start_date, utc
 
 
 class Lane(str, Enum):
@@ -34,7 +34,7 @@ class CveView:
 def recent_kev_cutoff(now: datetime) -> date:
     """kev_added is a DATE: "recently added" = today or yesterday (UTC). Keep in sync with
     isRecentKevDate in frontend/src/lib/recentKev.ts."""
-    return _utc(now).date() - timedelta(days=1)
+    return utc(now).date() - timedelta(days=1)
 
 
 def priority_key(v: CveView, now: datetime) -> tuple:
@@ -60,14 +60,8 @@ def loud_key(v: CveView, now: datetime, cfg: Settings) -> tuple:
     """Order of the Loud lane: news volume first (distinct in-range stories), then the newest
     story, and only then heat_rank as a tiebreak. KEV/EPSS must not outrank actual coverage,
     or a famous old CVE with one stray mention sits above what the news is covering now."""
-    last = _utc(v.last_story_at).timestamp() if v.last_story_at else 0.0
+    last = utc(v.last_story_at).timestamp() if v.last_story_at else 0.0
     return (-v.recent_story_count, -last, -heat_rank(v, now, cfg), v.cve_id)
-
-
-def _utc(dt: datetime) -> datetime:
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
 
 
 def lanes_for_cve(
@@ -81,7 +75,7 @@ def lanes_for_cve(
         and v.epss_percentile is not None
         and v.epss_percentile >= cfg.epss_percentile_threshold
         and v.published is not None
-        and _utc(now) - _utc(v.published) <= timedelta(days=cfg.likely_window_days)
+        and utc(now) - utc(v.published) <= timedelta(days=cfg.likely_window_days)
     ):
         lanes.add(Lane.LIKELY)
     if v.recent_story_count >= 1:
@@ -91,7 +85,7 @@ def lanes_for_cve(
         and v.published is not None
         and v.cvss is not None
         and v.cvss >= cfg.fresh_cvss_floor
-        and _utc(v.published) >= range_start(now, rng)
+        and utc(v.published) >= range_start(now, rng)
     ):
         lanes.add(Lane.FRESH)
     return lanes
@@ -108,7 +102,7 @@ def heat_rank(v: CveView, now: datetime, cfg: Settings) -> float:
     score += (v.cvss or 0.0)  # 0..10
     window = float(cfg.fresh_window_hours)
     if v.published is not None and window > 0:
-        age_h = max((_utc(now) - _utc(v.published)).total_seconds() / 3600.0, 0.0)
+        age_h = max((utc(now) - utc(v.published)).total_seconds() / 3600.0, 0.0)
         score += max(0.0, 1.0 - age_h / window) * 0.9  # 0..0.9
     score += min(v.recent_story_count, 10) * 0.05  # 0..0.5
     if v.patch_available is False:

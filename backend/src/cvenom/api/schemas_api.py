@@ -125,6 +125,7 @@ class CveDetail(CveItem):
     related: list[RelatedCve]
     geo_top: list[GeoTop]
     updated_at: UtcDatetime
+    actors: list["ActorRef"] = []
 
 
 class VelocityPoint(BaseModel):
@@ -153,13 +154,14 @@ class VolumeBucket(BaseModel):
     high: int
     med: int
     low: int
+    unscored: int  # published in this bucket, no CVSS yet
 
 
 class VolumeOut(BaseModel):
     range: str
     unit: Literal["hour", "day"]
     buckets: list[VolumeBucket]
-    total: int
+    total: int  # scored CVEs only; all CVEs = total + unscored
     unscored: int
 
 
@@ -236,3 +238,64 @@ class StoryListOut(BaseModel):
 
 class StoryDetailOut(StoryItem):
     details: dict
+
+
+class IndicatorOut(BaseModel):
+    type: str
+    value: str
+    source: str
+    malware: str | None
+    threat: str | None
+    tags: list[str]
+    confidence: int | None
+    reference: str | None
+    first_seen: UtcDatetime
+    last_seen: UtcDatetime
+
+
+class IndicatorListOut(BaseModel):
+    items: list[IndicatorOut]
+    page: int
+    page_size: int
+    total: int
+    # How the query was read: ip, cidr, domain, url, hash, text (malware/tag), or none.
+    query_kind: str
+    sources: dict[str, int]  # indicator count per source (whole store), for the page header
+
+
+class ActorRef(BaseModel):
+    id: str
+    name: str
+    country: str | None
+
+
+class ActorItem(ActorRef):
+    aliases: list[str]
+    mitre_id: str | None
+    story_count: int  # stories naming the actor in the last 90 days
+    last_seen: UtcDatetime | None
+
+
+class ActorListOut(BaseModel):
+    items: list[ActorItem]
+    page: int
+    page_size: int
+    total: int
+
+
+class ActorCve(BaseModel):
+    cve_id: str
+    cvss: float | None
+    kev: bool
+    epss_percentile: float | None
+    stories: int
+
+
+class ActorDetail(ActorItem):
+    description: str
+    refs: list[str]
+    stories: list[StoryRef]
+    cves: list[ActorCve]
+
+
+CveDetail.model_rebuild()

@@ -66,7 +66,7 @@ def test_new_setting_defaults():
     assert s.smtp_username is None and s.smtp_password is None and s.smtp_from_addr is None
     assert s.max_body_bytes == 65536
     assert (s.rate_anon_per_min, s.rate_login_per_15min_ip) == (60, 10)
-    assert (s.rate_login_per_15min_email, s.rate_authed_per_min) == (10, 300)
+    assert (s.rate_login_per_15min_email, s.rate_authed_per_min) == (100, 300)
 
 
 def test_list_settings_parse_json_env(monkeypatch):
