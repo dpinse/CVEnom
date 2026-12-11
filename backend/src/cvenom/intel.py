@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.orm import Session
 
 from cvenom.models import Cve, Indicator, Story, StoryActorLink, StoryCveLink, ThreatActor
-from cvenom.schemas import DOMAIN_RE, normalize_indicator_value
+from cvenom.schemas import is_domain, normalize_indicator_value
 
 _HEX = re.compile(r"[0-9a-fA-F]+", re.ASCII)
 _HASH_KIND = {32: "md5", 40: "sha1", 64: "sha256"}
@@ -63,7 +63,7 @@ def classify_query(q: str) -> tuple[str, list]:
         conds = [and_(Indicator.type == "url", Indicator.value == url)]
         return "url", conds + ([Indicator.host == host] if host else [])
     domain = text.lower().rstrip(".")
-    if DOMAIN_RE.fullmatch(domain):
+    if is_domain(domain):
         # The domain itself, URLs on it, and its subdomains.
         sub = f"%.{_escape_like(domain)}"
         return "domain", [Indicator.host == domain, Indicator.host.like(sub, escape="\\")]
