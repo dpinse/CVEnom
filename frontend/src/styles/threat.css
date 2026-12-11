@@ -447,7 +447,7 @@
   min-width: 0;
 }
 .threat .reflist .k {
-  font: 500 11px var(--font-mono);
+  font: 500 11px var(--font-body);
   color: var(--muted);
   flex: 0 0 auto;
   min-width: 64px;

@@ -61,7 +61,7 @@ function TopCountries({ range }: { range: RangeKey }) {
           ))}
         </ul>
       )}
-      <p className="muted hint">Select a country on the map or in this list to see what makes up its count.</p>
+      <p className="muted hint foot">Select a country on the map or in this list to see what makes up its count.</p>
     </>
   );
 }

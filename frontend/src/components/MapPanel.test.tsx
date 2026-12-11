@@ -246,13 +246,20 @@ describe("CountryPanel: one country", () => {
 });
 
 describe("MapPanel", () => {
-  test("legend reads: fewer, five swatches, more alerts, country count and range, with the DB-IP credit", async () => {
+  test("legend labels each outlook swatch with its event counts, then country count and range, with the DB-IP credit", async () => {
     serveGeo([g("US", "scan", 40), g("SG", "scan", 9), g("DE", "scan", 3)]);
     renderAt(<MapPanel range="7d" />);
     await screen.findByRole("list", { name: "Top countries" });
     const legend = document.querySelector(".map-legend")!;
-    expect(legend.textContent).toMatch(/^fewer\s*more alerts · 3 countries · 7 days/);
-    expect(legend.querySelectorAll(".steps i")).toHaveLength(5);
+    const steps = within(legend as HTMLElement).getByRole("list", { name: "Events per country" });
+    expect([...steps.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "1",
+      "2–6",
+      "7–14",
+      "15–25",
+      "26–40",
+    ]);
+    expect(legend.textContent).toContain("events · 3 countries · 7 days");
     expect(within(legend as HTMLElement).getByRole("link", { name: "IP geolocation by DB-IP.com" })).toHaveAttribute(
       "href",
       "https://db-ip.com/",
@@ -323,7 +330,9 @@ describe("SummaryLine", () => {
       ),
     );
     renderAt(<SummaryLine range="7d" />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Last 7 days" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Moderate outlook, last 7 days" })).toBeInTheDocument();
+    expect(screen.getByText("Set by 3 new KEV listings and 2 KEV deadlines this week.")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Level 4 of 5" })).toBeInTheDocument();
     const hrefOf = (name: RegExp) => screen.getByRole("link", { name }).getAttribute("href");
     await waitFor(() => expect(screen.getByRole("link", { name: /new KEV listings/ })).toHaveTextContent("3"));
     expect(hrefOf(/new KEV listings/)).toBe("/threats?status=exploited&added=week");
@@ -390,7 +399,7 @@ describe("Dashboard range wiring", () => {
       for (const k of ["geo", "lanes", "stories/loud", "summary", "volume"]) expect(seen[k], k).toContain("14d");
     });
     expect(screen.getByTestId("map")).toHaveAttribute("data-range", "14d");
-    expect(screen.getByRole("heading", { level: 1, name: "Last 14 days" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: /outlook, last 14 days$/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /new KEV listings/ })).toHaveAttribute(
       "href",
       "/threats?status=exploited&added=14d",
