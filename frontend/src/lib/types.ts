@@ -216,6 +216,8 @@ export interface CveDetail extends CveItem {
   related: RelatedCve[];
   geo_top: GeoTop[];
   updated_at: string;
+  /** Actors named in stories that also name this CVE (absent on older API responses). */
+  actors?: ActorRef[];
 }
 export interface GeoSummaryItem {
   country_code: string;
@@ -253,8 +255,9 @@ export interface StoryQuery {
   added?: AddedKey;
   q?: string;
   source?: string;
-  /** "news" (default) excludes ransomware.live items; "ransomware" returns only them (members only). */
-  kind?: "news" | "ransomware";
+  /** "news" (default) excludes ransomware.live and advisory items; "ransomware" (members only) and "advisory"
+   * return only theirs. */
+  kind?: "news" | "ransomware" | "advisory";
   /** "YYYY-MM-DD", inclusive */
   from?: string;
   to?: string;
@@ -424,3 +427,75 @@ export interface TestSendResult {
 // ---- websocket ----------------------------------------------------------
 // The socket protocol is typed with the live-update hook (Task 2); the auth first
 // message is {"type":"auth","token":...} sent only after the socket opens.
+
+// ---- threat intel: indicators (signed-in only) and actors ----
+
+export type IndicatorType = "ip" | "cidr" | "domain" | "url" | "md5" | "sha1" | "sha256";
+export interface Indicator {
+  type: IndicatorType;
+  value: string;
+  source: string;
+  malware: string | null;
+  threat: string | null;
+  tags: string[];
+  confidence: number | null;
+  reference: string | null;
+  first_seen: string;
+  last_seen: string;
+}
+export interface IndicatorListOut {
+  items: Indicator[];
+  page: number;
+  page_size: number;
+  total: number;
+  /** How the server read `q`. */
+  query_kind: "ip" | "cidr" | "domain" | "url" | "hash" | "text" | "none";
+  /** Indicator count per source across the whole store. */
+  sources: Record<string, number>;
+}
+export interface IndicatorQuery {
+  q?: string;
+  type?: IndicatorType;
+  source?: string;
+  page?: number;
+  page_size?: number;
+}
+
+export interface ActorRef {
+  id: string;
+  name: string;
+  country: string | null;
+}
+export interface ActorItem extends ActorRef {
+  aliases: string[];
+  mitre_id: string | null;
+  /** Stories naming the actor in the last 90 days. */
+  story_count: number;
+  last_seen: string | null;
+}
+export interface ActorListOut {
+  items: ActorItem[];
+  page: number;
+  page_size: number;
+  total: number;
+}
+export interface ActorQuery {
+  q?: string;
+  /** false = the whole catalog; default (true) = named in a story in the last 90 days */
+  active?: boolean;
+  page?: number;
+  page_size?: number;
+}
+export interface ActorCve {
+  cve_id: string;
+  cvss: number | null;
+  kev: boolean;
+  epss_percentile: number | null;
+  stories: number;
+}
+export interface ActorDetail extends ActorItem {
+  description: string;
+  refs: string[];
+  stories: StoryRef[];
+  cves: ActorCve[];
+}

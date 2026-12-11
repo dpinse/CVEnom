@@ -226,6 +226,15 @@
   color: var(--scope);
   text-decoration: underline;
 }
+/* An in-app link (opens another drawer) styled like .dlink. */
+.linkbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
 .gev {
   padding: 8px 0;
   border-bottom: 1px solid var(--line);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, RateLimited } from "../lib/api";
 import { useCveSearch } from "../lib/queries";
@@ -30,19 +30,31 @@ import {
   type Patch,
 } from "./threatsShared";
 import ThreatsNews, { STORY_FILTER_KEYS, ThreatsRansomware } from "./ThreatsNews";
+import { INTEL_FILTER_KEYS, ThreatsActors, ThreatsIndicators } from "./ThreatsIntel";
 
 export { DEBOUNCE_MS, MAX_Q, PAGE_SIZE, parseThreatFilters, toCveQuery };
 export type { ThreatFilters };
 
 /** Every param either tab owns; switching tabs clears them (the cve / story / country selection survives). */
-const TAB_PARAMS = [...new Set<string>([...FILTER_KEYS, ...STORY_FILTER_KEYS, "tab"])];
+const TAB_PARAMS = [...new Set<string>([...FILTER_KEYS, ...STORY_FILTER_KEYS, ...INTEL_FILTER_KEYS, "tab"])];
 
-type Tab = "cves" | "news" | "ransomware";
+type Tab = "cves" | "news" | "advisories" | "ransomware" | "actors" | "indicators";
 const TABS: { key: Tab; label: string }[] = [
   { key: "cves", label: "CVEs" },
   { key: "news", label: "News" },
+  { key: "advisories", label: "Advisories" },
   { key: "ransomware", label: "Ransomware" },
+  { key: "actors", label: "Actors" },
+  { key: "indicators", label: "Indicators" },
 ];
+const PANELS: Record<Tab, () => ReactNode> = {
+  cves: () => <ThreatsCves />,
+  news: () => <ThreatsNews />,
+  advisories: () => <ThreatsNews kind="advisory" />,
+  ransomware: () => <ThreatsRansomware />,
+  actors: () => <ThreatsActors />,
+  indicators: () => <ThreatsIndicators />,
+};
 
 const PUBLISHED_DAY = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -344,7 +356,7 @@ function ThreatsCves() {
 export default function Threats() {
   const [sp, setSp] = useSearchParams();
   const tabParam = sp.get("tab");
-  const tab: Tab = tabParam === "news" || tabParam === "ransomware" ? tabParam : "cves";
+  const tab: Tab = TABS.find((t) => t.key === tabParam)?.key ?? "cves";
 
   const choose = (next: Tab) => {
     if (next === tab) return;
@@ -371,8 +383,8 @@ export default function Threats() {
     <section className="page gutter search">
       <h1>Threats</h1>
       <p className="tsub">
-        Every CVE, news story and ransomware report CVEnom has recorded. Filter by when it was added, severity and
-        status.
+        Every CVE, news story, advisory and ransomware report CVEnom has recorded, plus the threat actors named in them
+        and indicators from threat feeds.
       </p>
       <div className="htabs" role="tablist" aria-label="Threats">
         {TABS.map((t, i) => (
@@ -393,7 +405,7 @@ export default function Threats() {
         ))}
       </div>
       <div id="htab-panel" role="tabpanel" aria-labelledby={`htab-${tab}`} className="htab-panel">
-        {tab === "news" ? <ThreatsNews /> : tab === "ransomware" ? <ThreatsRansomware /> : <ThreatsCves />}
+        {PANELS[tab]()}
       </div>
     </section>
   );
