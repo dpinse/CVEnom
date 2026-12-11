@@ -23,7 +23,7 @@ import {
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { FeatureCollection, Geometry } from "geojson";
-import { CHORO_MIX, CHORO_TOKENS, mixColor } from "./geoSummary";
+import { CHORO_STEPS, mixColor } from "./geoSummary";
 
 // ---- tokens -----------------------------------------------------------------------
 
@@ -31,8 +31,8 @@ export interface GlobeTokens {
   ocean: string;
   land: string;
   border: string;
-  /** The outlook scale (--o1..--o5) the choropleth mixes into the land colour, one per bucket. */
-  scale: readonly string[];
+  /** The alert colour (--live) the choropleth mixes into the land colour. */
+  alert: string;
   /** Outline colour for the hovered / selected country. */
   text: string;
 }
@@ -45,11 +45,7 @@ const FALLBACK: Readonly<Record<string, string>> = {
   "--land": "#2c3e53",
   "--border-geo": "#3d5166",
   "--text": "#e6edf4",
-  "--o1": "#c1e6b8",
-  "--o2": "#f2e47a",
-  "--o3": "#eeb45a",
-  "--o4": "#ea7a72",
-  "--o5": "#d98bd9",
+  "--live": "#ff5a4f",
 };
 
 /** Read the geo/signal tokens from <html>'s computed style (theme-aware). */
@@ -65,28 +61,28 @@ export function readGlobeTokens(): GlobeTokens {
     ocean: read("--ocean"),
     land: read("--land"),
     border: read("--border-geo"),
-    scale: CHORO_TOKENS.map(read),
+    alert: read("--live"),
     text: read("--text"),
   };
 }
 
 // ---- style ------------------------------------------------------------------------
 
-/** Country fill: --land with outlook step b (--o1..--o5) mixed in at CHORO_MIX, for buckets 0..4. */
+/** Country fill: --land with CHORO_STEPS[b] of --live mixed in, for buckets 0..4. */
 export function fillColor(t: GlobeTokens): ExpressionSpecification {
   return [
     "match",
     ["get", "bucket"],
     0,
-    mixColor(t.land, t.scale[0], CHORO_MIX),
+    mixColor(t.land, t.alert, CHORO_STEPS[0]),
     1,
-    mixColor(t.land, t.scale[1], CHORO_MIX),
+    mixColor(t.land, t.alert, CHORO_STEPS[1]),
     2,
-    mixColor(t.land, t.scale[2], CHORO_MIX),
+    mixColor(t.land, t.alert, CHORO_STEPS[2]),
     3,
-    mixColor(t.land, t.scale[3], CHORO_MIX),
+    mixColor(t.land, t.alert, CHORO_STEPS[3]),
     4,
-    mixColor(t.land, t.scale[4], CHORO_MIX),
+    mixColor(t.land, t.alert, CHORO_STEPS[4]),
     t.land,
   ];
 }

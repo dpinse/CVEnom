@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { OUTLOOK_LEVELS, outlookOf } from "../lib/outlook";
 import { useSummary } from "../lib/queries";
 import { RANGE_LABEL, type RangeKey } from "../lib/range";
-import { CHORO_TOKENS } from "./geoSummary";
+import { CHORO_STEPS } from "./geoSummary";
 
 /** Dashboard range -> Threats `added` filter, so each count equals the list its link opens (R6/R19). */
 const ADDED: Record<RangeKey, string> = { "24h": "day", "7d": "week", "14d": "14d", "30d": "month" };
@@ -43,7 +43,7 @@ export function SummaryLine({ range }: { range: RangeKey }) {
     <section
       className="today"
       aria-busy={q.isPending}
-      style={o ? ({ "--lvl": `var(${CHORO_TOKENS[o.step - 1]})` } as CSSProperties) : undefined}
+      style={o ? ({ "--p": `${CHORO_STEPS[o.step - 1] * 100}%` } as CSSProperties) : undefined}
     >
       <div className="ol-head">
         <span className="ol-chip">{o ? o.level : "–"}</span>
@@ -57,7 +57,7 @@ export function SummaryLine({ range }: { range: RangeKey }) {
               <li
                 key={l}
                 aria-current={o?.step === i + 1 ? "step" : undefined}
-                style={{ "--c": `var(${CHORO_TOKENS[i]})` } as CSSProperties}
+                style={{ "--p": `${CHORO_STEPS[i] * 100}%` } as CSSProperties}
               >
                 {l}
               </li>

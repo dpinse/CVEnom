@@ -23,13 +23,7 @@
   --border-geo: #3d5166;
   --well: #0b131b; /* globe stage backdrop */
 
-  /* outlook scale (marginal..high): fills and chips, same in both themes; text on them is always --ink-on-scale */
-  --o1: #c1e6b8;
-  --o2: #f2e47a;
-  --o3: #eeb45a;
-  --o4: #ea7a72;
-  --o5: #d98bd9;
-  --ink-on-scale: #13202d;
+  --on-live: #13202d; /* text on a --live fill */
 
   /* type (self-hosted via @fontsource) */
   --font-display: "Public Sans", system-ui, sans-serif;
@@ -55,6 +49,7 @@
     --sev-med: #735600;
     --sev-low: #0a7146;
     --live: #b3261e;
+    --on-live: #ffffff;
     --scope: #1d5c96;
     --ocean: #dde7f0;
     --land: #f8fafc;
@@ -76,6 +71,7 @@
   --sev-med: #735600;
   --sev-low: #0a7146;
   --live: #b3261e;
+  --on-live: #ffffff;
   --scope: #1d5c96;
   --ocean: #dde7f0;
   --land: #f8fafc;
