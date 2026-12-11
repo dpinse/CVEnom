@@ -44,6 +44,13 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "ransomware", label: "Ransomware" },
 ];
 
+const PUBLISHED_DAY = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 const SEV_NAME: Record<Sev, string> = { crit: "Critical", high: "High", med: "Medium", low: "Low" };
 
 function ResultRow({ item, filters, now }: { item: CveItem; filters: ThreatFilters; now: Date }) {
@@ -164,6 +171,11 @@ function ThreatsCves() {
   const active: { label: string; remove: Patch }[] = [];
   if (filters.excludeKev) active.push({ label: "Not in KEV", remove: { exclude_kev: undefined } });
   if (filters.due) active.push({ label: "KEV due within 7 days", remove: { due: undefined } });
+  if (filters.published)
+    active.push({
+      label: `Published ${PUBLISHED_DAY.format(new Date(`${filters.published}T00:00:00Z`))}`,
+      remove: { published: undefined },
+    });
 
   const countText = data
     ? outOfRange

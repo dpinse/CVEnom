@@ -1,40 +1,84 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, test } from "vitest";
 import type { VolumeBucket, VolumeOut } from "../lib/types";
-import { SEV_ORDER, VolumeView, volumeBars } from "./Volume";
+import { STACK, VolumeView, drillHref, niceTicks, volumeBars, xTickIndices } from "./Volume";
 
 afterEach(cleanup);
 
-const b = (i: number, crit: number, high: number, med: number, low: number): VolumeBucket => ({
+const b = (i: number, crit: number, high: number, med: number, low: number, unscored = 0): VolumeBucket => ({
   start: `2026-10-${String(i + 1).padStart(2, "0")}T00:00:00Z`,
   crit,
   high,
   med,
   low,
+  unscored,
 });
 const mk = (buckets: VolumeBucket[], o: Partial<VolumeOut> = {}): VolumeOut => ({
   range: "7d",
   unit: "day",
   buckets,
   total: buckets.reduce((s, x) => s + x.crit + x.high + x.med + x.low, 0),
-  unscored: 0,
+  unscored: buckets.reduce((s, x) => s + x.unscored, 0),
   ...o,
 });
 
+function Where() {
+  const l = useLocation();
+  return <p data-testid="where">{l.pathname + l.search}</p>;
+}
+const renderView = (ui: React.ReactElement) =>
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <Routes>
+        <Route path="/" element={ui} />
+        <Route path="/threats" element={<Where />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+describe("niceTicks / xTickIndices / drillHref", () => {
+  test("nice 1/2/5 steps, top tick covers the max", () => {
+    expect(niceTicks(0)).toEqual([0]);
+    expect(niceTicks(7)).toEqual([0, 5, 10]);
+    expect(niceTicks(90)).toEqual([0, 50, 100]);
+    expect(niceTicks(120)).toEqual([0, 50, 100, 150]);
+    for (const m of [1, 3, 17, 333, 4999]) {
+      const t = niceTicks(m);
+      expect(t.at(-1)).toBeGreaterThanOrEqual(m);
+      expect(t.length).toBeLessThanOrEqual(5);
+    }
+  });
+
+  test("x ticks are evenly spread and include both ends", () => {
+    expect(xTickIndices(3)).toEqual([0, 1, 2]);
+    expect(xTickIndices(30)).toEqual([0, 6, 12, 17, 23, 29]);
+    expect(xTickIndices(0)).toEqual([]);
+  });
+
+  test("drill link uses the UTC day, hours drill to their day", () => {
+    expect(drillHref("2026-10-01T00:00:00Z")).toBe("/threats?published=2026-10-01");
+    expect(drillHref("2026-10-01T13:00:00+00:00")).toBe("/threats?published=2026-10-01");
+    expect(drillHref("garbage")).toBeNull();
+  });
+});
+
 describe("volumeBars", () => {
-  test("stacks crit at the top and heights sum to the bucket total scaled", () => {
-    const bars = volumeBars([b(0, 1, 2, 3, 4), b(1, 5, 5, 5, 5)], 1000, 110, 18);
-    expect(SEV_ORDER).toEqual(["crit", "high", "med", "low"]);
+  test("stacks unscored on top, then crit..low, heights proportional", () => {
+    const bars = volumeBars([b(0, 1, 2, 3, 4), b(1, 5, 5, 5, 5, 10)], 1000, 110, 18);
+    expect(STACK).toEqual(["unscored", "crit", "high", "med", "low"]);
     const full = bars[1];
-    expect(full.segs.map((s) => s.sev)).toEqual([...SEV_ORDER]);
-    const [crit, high, med, low] = full.segs;
+    expect(full.segs.map((s) => s.key)).toEqual([...STACK]);
+    const [uns, crit, high, med, low] = full.segs;
+    expect(uns.y).toBeLessThan(crit.y);
     expect(crit.y).toBeLessThan(high.y);
     expect(high.y).toBeLessThan(med.y);
     expect(med.y).toBeLessThan(low.y);
     expect(low.y + low.height).toBeCloseTo(110 - 18);
     const sum = (i: number) => bars[i].segs.reduce((s, x) => s + x.height, 0);
+    // max total 30 -> axis top 30 (step 10), so the tallest bar fills the plot
     expect(sum(1)).toBeCloseTo(110 - 18 - 4);
-    expect(sum(0) / sum(1)).toBeCloseTo(10 / 20);
+    expect(sum(0) / sum(1)).toBeCloseTo(10 / 30);
   });
 
   test("band padding is 0.55 under 15 buckets and 0.2 from 15", () => {
@@ -61,26 +105,32 @@ describe("volumeBars", () => {
 });
 
 describe("VolumeView", () => {
-  test("heading says per day, with total, legend and axis", () => {
-    render(<VolumeView data={mk([b(0, 1, 1, 1, 1), b(1, 1, 1, 1, 1)])} range="14d" />);
+  test("heading, total including unscored, legend, y and x axis", () => {
+    renderView(<VolumeView data={mk([b(0, 1, 1, 1, 1, 2), b(1, 1, 1, 1, 1)])} range="14d" />);
     expect(screen.getByRole("heading", { name: "New CVEs per day" })).toBeTruthy();
-    expect(screen.getByText("8 in the last 14 days")).toBeTruthy();
-    for (const l of ["Critical", "High", "Medium", "Low"]) expect(screen.getAllByText(l).length).toBeGreaterThan(0);
-    expect(screen.getByRole("img", { name: "New CVEs per day, stacked by severity" })).toBeTruthy();
+    expect(screen.getByText("10 in the last 14 days")).toBeTruthy();
+    for (const l of ["Critical", "High", "Medium", "Low", "Not scored yet"])
+      expect(screen.getAllByText(l).length).toBeGreaterThan(0);
+    expect(screen.getByRole("group", { name: /New CVEs per day, stacked by severity/ })).toBeTruthy();
     expect(screen.getByText("Oct 1", { selector: ".vol-axis span" })).toBeTruthy();
-    expect(screen.getByText("now")).toBeTruthy();
+    expect(screen.getByText("Oct 2", { selector: ".vol-axis span" })).toBeTruthy();
+    expect(screen.getByText("0", { selector: ".vol-y span" })).toBeTruthy();
+    expect(screen.getByText("6", { selector: ".vol-y span" })).toBeTruthy();
   });
 
-  test("heading says per hour for 24h", () => {
-    render(<VolumeView data={mk([b(0, 1, 0, 0, 0)], { unit: "hour", range: "24h" })} range="24h" />);
+  test("heading says per hour for 24h, x ticks are clock times", () => {
+    const hours = [0, 6, 12].map((h) => ({
+      ...b(0, 1, 0, 0, 0),
+      start: `2026-10-01T${String(h).padStart(2, "0")}:00:00Z`,
+    }));
+    renderView(<VolumeView data={mk(hours, { unit: "hour", range: "24h" })} range="24h" />);
     expect(screen.getByRole("heading", { name: "New CVEs per hour" })).toBeTruthy();
-    expect(screen.getByText("1 in the last 24 hours")).toBeTruthy();
-    expect(screen.getByText("24h ago")).toBeTruthy();
-    expect(screen.getByRole("img", { name: "New CVEs per hour, stacked by severity" })).toBeTruthy();
+    expect(screen.getByText("3 in the last 24 hours")).toBeTruthy();
+    expect(screen.getByText("06:00", { selector: ".vol-axis span" })).toBeTruthy();
   });
 
-  test("sr table has one row per bucket", () => {
-    render(<VolumeView data={mk([b(0, 1, 2, 3, 4), b(1, 0, 0, 0, 9), b(2, 0, 0, 0, 0)])} />);
+  test("sr table has one row per bucket, with the unscored column", () => {
+    renderView(<VolumeView data={mk([b(0, 1, 2, 3, 4, 5), b(1, 0, 0, 0, 9), b(2, 0, 0, 0, 0)])} />);
     const table = screen.getByRole("table");
     const rows = within(table).getAllByRole("row");
     expect(rows).toHaveLength(4);
@@ -88,25 +138,54 @@ describe("VolumeView", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((h) => h.textContent),
-    ).toEqual(["Start", "Critical", "High", "Medium", "Low"]);
+    ).toEqual(["Start", "Critical", "High", "Medium", "Low", "Not scored yet"]);
     expect(
       within(rows[1])
         .getAllByRole("cell")
         .map((c) => c.textContent),
-    ).toEqual(["1", "2", "3", "4"]);
+    ).toEqual(["1", "2", "3", "4", "5"]);
   });
 
-  test("unscored footnote only when > 0", () => {
-    const { rerender } = render(<VolumeView data={mk([b(0, 1, 0, 0, 0)])} />);
-    expect(screen.queryByText(/unscored/)).toBeNull();
-    rerender(<VolumeView data={mk([b(0, 1, 0, 0, 0)], { unscored: 12 })} />);
-    expect(screen.getByText("12 unscored CVEs not shown")).toBeTruthy();
+  test("hover shows a readout with each count and the total", () => {
+    renderView(<VolumeView data={mk([b(0, 1, 2, 3, 4, 5), b(1, 0, 0, 0, 1)])} />);
+    const bars = screen.getAllByRole("button");
+    fireEvent.mouseEnter(bars[0]);
+    const tip = document.querySelector(".vol-tip") as HTMLElement;
+    expect(within(tip).getByText("Oct 1")).toBeTruthy();
+    expect(within(tip).getByText("Total").nextSibling?.textContent).toBe("15");
+    expect(within(tip).getByText("Not scored yet").nextSibling?.textContent).toBe("5");
+    fireEvent.mouseLeave(document.querySelector(".vol-area") as HTMLElement);
+    expect(document.querySelector(".vol-tip")).toBeNull();
+  });
+
+  test("bars use a roving tabindex; arrows move focus, Enter drills in", () => {
+    renderView(<VolumeView data={mk([b(0, 1, 0, 0, 0), b(1, 2, 0, 0, 0), b(2, 3, 0, 0, 0)])} />);
+    const bars = screen.getAllByRole("button");
+    expect(bars.map((x) => x.getAttribute("tabindex"))).toEqual(["-1", "-1", "0"]);
+    expect(bars[0].getAttribute("aria-label")).toMatch(/^Oct 1: 1 CVEs\. Not scored yet 0, Critical 1/);
+    bars[2].focus();
+    fireEvent.keyDown(bars[2], { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(bars[1]);
+    fireEvent.keyDown(bars[1], { key: "Home" });
+    expect(document.activeElement).toBe(bars[0]);
+    fireEvent.keyDown(bars[0], { key: "Enter" });
+    expect(screen.getByTestId("where").textContent).toBe("/threats?published=2026-10-01");
+  });
+
+  test("click drills to the Threats page for that day", () => {
+    renderView(<VolumeView data={mk([b(0, 1, 0, 0, 0), b(1, 2, 0, 0, 0)])} />);
+    fireEvent.click(screen.getAllByRole("button")[1]);
+    expect(screen.getByTestId("where").textContent).toBe("/threats?published=2026-10-02");
   });
 
   test("loading and error states", () => {
-    const { rerender } = render(<VolumeView loading />);
+    const { rerender } = renderView(<VolumeView loading />);
     expect(screen.getByRole("status").getAttribute("aria-busy")).toBe("true");
-    rerender(<VolumeView error={new Error("x")} />);
+    rerender(
+      <MemoryRouter>
+        <VolumeView error={new Error("x")} />
+      </MemoryRouter>,
+    );
     expect(screen.getByText("CVE volume is unavailable right now.")).toBeTruthy();
   });
 });

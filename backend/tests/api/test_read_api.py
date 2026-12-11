@@ -194,7 +194,8 @@ async def test_volume_endpoint_shape(db_session):
     b = (await get(db_session, "/api/volume?range=7d")).json()
     assert b["unit"] == "day" and len(b["buckets"]) == 7
     assert b["buckets"][-1]["crit"] == 1 and b["total"] == 1 and b["unscored"] == 1
-    assert set(b["buckets"][0]) == {"start", "crit", "high", "med", "low"}
+    assert set(b["buckets"][0]) == {"start", "crit", "high", "med", "low", "unscored"}
+    assert b["buckets"][-1]["unscored"] == 1
     h = (await get(db_session, "/api/volume?range=24h")).json()
     assert h["unit"] == "hour" and len(h["buckets"]) == 24
 
