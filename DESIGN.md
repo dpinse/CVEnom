@@ -199,7 +199,7 @@ A cool slate (night) or cool grey (day) ground with ink text, a five-step red ou
 
 ## Layout
 
-Full-width stacked bands inside a 16px gutter (safe-area aware): top bar, outlook banner, map row, lanes. Bands stack with a 14px gap. The map row puts the map wide on the left and a Top countries / country panel column on the right; under 820px the column drops below the map. Lanes are a four-column grid with 12px gaps, two columns under 1100px, one under 560px. Each lane shows five 51px rows and scrolls inside itself (contained overscroll, thin scrollbar), so lane heights stay equal and the page does not grow with the data.
+Full-width stacked bands inside a 16px gutter (safe-area aware): top bar, outlook banner, map row, lanes. Bands stack with a 14px gap. The map row puts the map wide on the left and a side column on the right (Active warnings by default, switchable to Top countries; a selected country replaces either); under 820px the column drops below the map. Lanes are a four-column grid with 12px gaps, two columns under 1100px, one under 560px. Each lane shows five 51px rows and scrolls inside itself (contained overscroll, thin scrollbar), so lane heights stay equal and the page does not grow with the data.
 
 The banner is a grid: head row (chip, headline with the "Set by" line, then scale and stamp right-aligned), and a counts row under a tinted hairline. Under 640px the scale and stamp left-align and the steps tighten.
 
@@ -245,8 +245,11 @@ Panel cards with a head (8px tick, 15px 600 title, optional tag, mono count righ
 ### Navigation
 Top bar: logo mark and wordmark, text nav (13px muted; hover ink; current page ink with a 2px scope underline), then the range control, a live-status dot, theme toggle and sign-in. The range control is a segmented group of mono buttons sharing one 6px-radius hairline frame.
 
-### Top Countries
-A ranked list beside the map: mono country code, name, a 4px `--muted` magnitude bar on a `--line` track, mono count. Selecting a country opens the country panel in the same column.
+### Side Column (Active Warnings / Top Countries)
+A segmented switch (Warnings | Countries, Public Sans) heads the column beside the map; Warnings is the default.
+- **Active warnings:** the top 3 Exploited now CVEs tagged WARNING and the top 3 Likely next tagged WATCH (same tag style as the lane headers). Each row: tag, mono CVE id, one-line product and issue (ellipsis), and a mono reason line. Warnings rank by news coverage, then CVSS, with newest KEV listing as the tiebreak (`rankWarnings`); the reason reads e.g. "KEV 3d ago · 13 stories". Watches keep the Likely next order (EPSS). A row opens the CVE drawer.
+- **Top countries:** a ranked list: mono country code, name, a 4px `--muted` magnitude bar on a `--line` track, mono count.
+- **Country panel:** selecting a country (map or list) replaces the column; its back button names where it returns ("Back to warnings" / "Back to countries").
 
 ## Do's and Don'ts
 
