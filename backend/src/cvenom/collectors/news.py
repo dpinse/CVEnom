@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import calendar
+import hashlib
 import io
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 
 import feedparser
@@ -16,12 +18,66 @@ from cvenom.collectors.base import (
     http_get_conditional,
     register,
 )
-from cvenom.schemas import NormalizedStory
+from cvenom.schemas import NormalizedGeoEvent, NormalizedStory
 
 log = logging.getLogger(__name__)
 
 MAX_FEED_BYTES = 5_000_000
 MAX_FUTURE_SKEW = timedelta(hours=1)
+
+# Headlines that report an organisation being breached/hacked/extorted.
+_BREACH = re.compile(
+    r"\b(?:data breach|breach(?:ed|es)?|hacked|hack|cyberattack|cyber-attack|cyber attack"
+    r"|ransomware attack|data leak|leaked data|data theft|stolen data|extortion)\b",
+    re.IGNORECASE,
+)
+# shortcut: hand-written names/demonyms of commonly breached countries, matched case-sensitively in
+# the headline only; widen the table (or add NER) if too many breach stories stay off the map.
+_COUNTRY_NAMES: dict[str, tuple[str, ...]] = {
+    "US": ("US", "U.S.", "USA", "United States", "American"),
+    "GB": ("UK", "U.K.", "United Kingdom", "Britain", "British", "England", "English", "Scotland",
+           "Scottish", "Wales", "Welsh"),
+    "CA": ("Canada", "Canadian"), "AU": ("Australia", "Australian"),
+    "NZ": ("New Zealand",), "IE": ("Ireland", "Irish"), "FR": ("France", "French"),
+    "DE": ("Germany", "German"), "IT": ("Italy", "Italian"), "ES": ("Spain", "Spanish"),
+    "PT": ("Portugal", "Portuguese"), "NL": ("Netherlands", "Dutch"),
+    "BE": ("Belgium", "Belgian"), "CH": ("Switzerland", "Swiss"),
+    "AT": ("Austria", "Austrian"), "SE": ("Sweden", "Swedish"), "NO": ("Norway", "Norwegian"),
+    "DK": ("Denmark", "Danish"), "FI": ("Finland", "Finnish"), "PL": ("Poland", "Polish"),
+    "CZ": ("Czech",), "RO": ("Romania", "Romanian"), "GR": ("Greece", "Greek"),
+    "UA": ("Ukraine", "Ukrainian"), "RU": ("Russia", "Russian"), "TR": ("Turkey", "Turkish"),
+    "IL": ("Israel", "Israeli"), "IR": ("Iran", "Iranian"), "SA": ("Saudi",),
+    "AE": ("UAE", "Emirati"), "EG": ("Egypt", "Egyptian"),
+    "ZA": ("South Africa", "South African"), "NG": ("Nigeria", "Nigerian"),
+    "KE": ("Kenya", "Kenyan"), "IN": ("India", "Indian"), "PK": ("Pakistan", "Pakistani"),
+    "CN": ("China", "Chinese"), "HK": ("Hong Kong",), "TW": ("Taiwan", "Taiwanese"),
+    "JP": ("Japan", "Japanese"), "KR": ("South Korea", "South Korean"),
+    "KP": ("North Korea", "North Korean"), "SG": ("Singapore", "Singaporean"),
+    "MY": ("Malaysia", "Malaysian"), "ID": ("Indonesia", "Indonesian"),
+    "TH": ("Thailand", "Thai"), "VN": ("Vietnam", "Vietnamese"),
+    "PH": ("Philippines", "Philippine", "Filipino"), "MX": ("Mexico", "Mexican"),
+    "BR": ("Brazil", "Brazilian"), "AR": ("Argentina", "Argentine", "Argentinian"),
+    "CL": ("Chile", "Chilean"), "CO": ("Colombia", "Colombian"), "PE": ("Peru", "Peruvian"),
+}
+_NAME_TO_CC = {n: cc for cc, names in _COUNTRY_NAMES.items() for n in names}
+# A demonym naming the attacker ("Chinese hackers", "Russia-linked group") is not the victim.
+_COUNTRY = re.compile(
+    r"(?<![\w.])(?<!New )("
+    + "|".join(re.escape(n) for n in sorted(_NAME_TO_CC, key=len, reverse=True))
+    + r")(?![\w])(?!'s? (?:hackers?|APT|spies|state)|\s*-?\s*(?:linked|backed|sponsored|aligned"
+    r"|nexus|state|hackers?|APTs?|threat|spies|cyberspies|actors?|gangs?|groups?))"
+)
+
+
+_ROUNDUPS = ("In Other News", "Week in Review")  # multi-story digests name unrelated countries
+
+
+def breach_country(title: str) -> str | None:
+    """ISO-2 of the victim country of a breach headline, or None (not a breach, or 0 or 2+ countries)."""
+    if not _BREACH.search(title) or title.startswith(_ROUNDUPS):
+        return None
+    codes = {_NAME_TO_CC[m] for m in _COUNTRY.findall(title)}
+    return codes.pop() if len(codes) == 1 else None
 
 
 class NewsFeedCollector(Collector):
@@ -82,6 +138,7 @@ class NewsFeedCollector(Collector):
 
         now = datetime.now(UTC)
         stories: list[NormalizedStory] = []
+        events: list[NormalizedGeoEvent] = []
         for entry in entries:
             try:
                 link = entry.get("link")
@@ -92,23 +149,35 @@ class NewsFeedCollector(Collector):
                 published = _entry_time(entry, now)
                 if published - now > MAX_FUTURE_SKEW:
                     published = now
-                stories.append(
-                    NormalizedStory(
-                        url=link,
-                        source=self.source_name,
-                        title=title,
-                        # feedparser-sanitized HTML, not raw: a CVE id only inside a stripped
-                        # attribute or script text is not extracted (accepted; ingest sanitizes again).
-                        summary=entry.get("summary", "") or "",
-                        published=published,
-                    )
+                story = NormalizedStory(
+                    url=link,
+                    source=self.source_name,
+                    title=title,
+                    # feedparser-sanitized HTML, not raw: a CVE id only inside a stripped
+                    # attribute or script text is not extracted (accepted; ingest sanitizes again).
+                    summary=entry.get("summary", "") or "",
+                    published=published,
                 )
+                stories.append(story)
+                if cc := breach_country(story.title):
+                    events.append(
+                        NormalizedGeoEvent(
+                            source=self.source_name,
+                            external_id=hashlib.sha256(story.url.encode()).hexdigest(),
+                            kind="victim",
+                            country_code=cc,
+                            observed_at=published,
+                            label=story.title,
+                            story_url=story.url,
+                            details={"breach": True},
+                        )
+                    )
             except (
                 ValidationError, ValueError, TypeError, OverflowError, OSError, AttributeError, KeyError
             ) as exc:
                 log.warning("%s: skipping bad entry: %s", self.name, exc)
         self.state.update(self._pending_validators)
-        return CollectorResult(stories=stories)
+        return CollectorResult(stories=stories, geo_events=events)
 
 
 MIN_YEAR, MAX_YEAR = 1970, 2100
@@ -238,3 +307,10 @@ class ProjectZeroCollector(NewsFeedCollector):
     name = "news_project_zero"
     feed_url = "https://projectzero.google/feed.xml"
     source_name = "Google Project Zero"
+
+
+@register
+class DataBreachesCollector(NewsFeedCollector):
+    name = "news_databreaches"
+    feed_url = "https://databreaches.net/feed/"
+    source_name = "DataBreaches.net"
