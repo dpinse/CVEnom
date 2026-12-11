@@ -39,6 +39,16 @@ def test_beat_schedule_has_entry_per_collector_and_maintenance():
                                             "alerts-dispatch", "maintenance-purge-sessions"}
 
 
+def test_every_beat_entry_expires_within_its_cadence():
+    """A down worker must not build a backlog: stale ticks are dropped, not replayed."""
+    from cvenom.tasks import beat_schedule
+    for key, entry in beat_schedule.items():
+        expires = entry.get("options", {}).get("expires")
+        assert expires, key
+        if key.startswith("collect-"):
+            assert expires == REGISTRY[key.removeprefix("collect-")].cadence_seconds
+
+
 def test_maintenance_tasks_registered_on_celery_app():
     from cvenom.tasks import celery_app, purge_geo_task, refresh_geoip_task
     assert refresh_geoip_task.name in celery_app.tasks
@@ -213,6 +223,18 @@ def test_run_collector_success(db_session, factory, fake_registry):
     assert lock.acquired == [("fake_t", 246)] and lock.released == ["fake_t"]
 
 
+def test_run_collector_release_failure_keeps_success(db_session, factory, fake_registry):
+    from cvenom.tasks import run_collector
+    fake_registry(make_fake())
+
+    class BadRelease(FakeLock):
+        def release(self, name):
+            raise RuntimeError("redis down")
+
+    out = run_collector("fake_t", session_factory=factory, lock=BadRelease())
+    assert out["ok"] is True and db_session.get(Cve, "CVE-2099-0001") is not None
+
+
 def test_run_collector_passes_collector_name(db_session, factory, fake_registry, monkeypatch):
     import cvenom.tasks as tasks
     fake_registry(make_fake())
@@ -380,6 +402,7 @@ def test_celery_config():
             "task": run_collector_task.name,
             "schedule": cls.cadence_seconds,
             "args": (name,),
+            "options": {"expires": cls.cadence_seconds},
         }
 
 
