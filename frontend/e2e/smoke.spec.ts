@@ -33,7 +33,7 @@ test("dashboard shows the summary line, the map panel, compact lanes that scroll
     expect(m.rowH, "compact two-line row").toBeLessThanOrEqual(56);
   }
   await expect(page.getByRole("heading", { level: 2, name: /New CVEs per/ })).toBeVisible();
-  await expect(page.getByRole("img", { name: /New CVEs per .*, stacked by severity/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: /New CVEs per .*, stacked by severity/ })).toBeVisible();
 });
 
 test("the 24h range sets ?range=24h and the lanes request carries range=24h", async ({ page, guards }) => {
