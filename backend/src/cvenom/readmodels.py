@@ -130,33 +130,28 @@ def cve_volume(session, now: datetime, rng: RangeKey) -> dict:
     stop = first + step * count
     bucket = func.date_trunc(unit, func.timezone("UTC", Cve.published))
     sev = case(
+        (Cve.cvss.is_(None), "unscored"),
         (Cve.cvss >= 9, "crit"),
         (Cve.cvss >= 7, "high"),
         (Cve.cvss >= 4, "med"),
         else_="low",
     )
-    in_window = (Cve.published >= first, Cve.published < stop)
     per: dict[tuple[datetime, str], int] = {
         (r[0].replace(tzinfo=timezone.utc), r[1]): int(r[2])
         for r in session.execute(
             select(bucket, sev, func.count())
-            .where(*in_window, Cve.cvss.is_not(None))
+            .where(Cve.published >= first, Cve.published < stop)
             .group_by(bucket, sev)
         ).all()
     }
     buckets = []
-    total = 0
+    total = unscored = 0
     for i in range(count):
         b = first + step * i
-        row = {k: per.get((b, k), 0) for k in ("crit", "high", "med", "low")}
-        total += sum(row.values())
+        row = {k: per.get((b, k), 0) for k in ("crit", "high", "med", "low", "unscored")}
+        total += row["crit"] + row["high"] + row["med"] + row["low"]
+        unscored += row["unscored"]
         buckets.append({"start": b, **row})
-    unscored = int(
-        session.scalar(
-            select(func.count()).select_from(Cve).where(*in_window, Cve.cvss.is_(None))
-        )
-        or 0
-    )
     return {"range": rng, "unit": unit, "buckets": buckets, "total": total, "unscored": unscored}
 
 

@@ -1,0 +1,78 @@
+"""PoC-in-GitHub (nomi-sec): public proof-of-concept repositories per CVE.
+
+One conditional GET of the repository README, which lists every CVE with its PoC repos.
+Enrich-only: it flags CVEs we already track and never stub-creates one.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from datetime import UTC, datetime
+
+from cvenom.collectors.base import Collector, CollectorResult, http_get_conditional, register
+from cvenom.schemas import NormalizedCve, NormalizedCveEvent
+
+log = logging.getLogger(__name__)
+
+README_URL = "https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/README.md"
+SOURCE = "PoC-in-GitHub"
+MIN_CVES = 1000  # far fewer means a truncated or reformatted README, not a real change
+_HEADING = re.compile(r"^### (CVE-\d{4}-\d{4,7})\b", re.ASCII)
+_REPO = re.compile(r"^- \[([\w.-]+/[\w.-]+)\]\((https://github\.com/[\w.-]+/[\w.-]+)\)", re.ASCII)
+
+
+def parse_readme(text: str) -> dict[str, list[str]]:
+    """CVE id -> PoC repo URLs. Repos named like "NotCVE-..." are placeholders, not PoCs."""
+    out: dict[str, list[str]] = {}
+    current: str | None = None
+    for line in text.splitlines():
+        heading = _HEADING.match(line)
+        if heading:
+            current = heading.group(1)
+            continue
+        repo = _REPO.match(line) if current else None
+        if repo and "notcve" not in repo.group(1).lower():
+            out.setdefault(current, []).append(repo.group(2))
+    return {cve: urls for cve, urls in out.items() if urls}
+
+
+@register
+class PocInGithubCollector(Collector):
+    name = "poc_github"
+    cadence_seconds = 21600
+    enrich_only = True
+    _etag: str | None = None
+
+    async def fetch(self) -> bytes | None:
+        status, body, headers = await http_get_conditional(
+            README_URL, etag=self.state.get("etag"), max_bytes=40_000_000, timeout=60
+        )
+        self._etag = headers.get("etag")
+        return None if status == 304 else body
+
+    def normalize(self, raw: bytes | None) -> CollectorResult:
+        if raw is None:
+            return CollectorResult()
+        repos = parse_readme(raw.decode("utf-8", "replace"))
+        if len(repos) < MIN_CVES:
+            raise ValueError(f"{self.name}: only {len(repos)} CVEs parsed")
+        # Seen-set: the first run baselines silently (no timeline event for ~all CVEs at "now");
+        # afterwards a CVE new to the list gets a poc_published event.
+        prior = self.state.get("seen")
+        baselined = isinstance(prior, list)
+        seen = set(prior) if baselined else set()
+        now = datetime.now(UTC)
+        events = [
+            NormalizedCveEvent(
+                cve_id=cve, kind="poc_published", occurred_at=now, source=SOURCE,
+                detail={"url": repos[cve][0], "title": f"{len(repos[cve])} public PoC repo(s) on GitHub"},
+            )
+            for cve in sorted(set(repos) - seen)
+        ] if baselined else []
+        self.state["seen"] = sorted(seen | set(repos))
+        if self._etag:
+            self.state["etag"] = self._etag
+        return CollectorResult(
+            cves=[NormalizedCve(cve_id=cve, poc_badge=True) for cve in repos], cve_events=events
+        )

@@ -5,6 +5,7 @@ export const NVD_DETAIL = "https://nvd.nist.gov/vuln/detail/";
 export const KEV_CATALOG = "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=";
 export const CVE_ORG = "https://www.cve.org/CVERecord?id=";
 export const CWE_DEF = "https://cwe.mitre.org/data/definitions/";
+export const ATTACK_GROUP = "https://attack.mitre.org/groups/";
 
 const build = (prefix: string, id: string): string | null => (CVE_ID_RE.test(id) ? prefix + id : null);
 
@@ -16,4 +17,9 @@ export const cveOrgUrl = (id: string): string | null => build(CVE_ORG, id);
 export function cweUrl(cwe: string): string | null {
   const m = /^CWE-(\d{1,6})$/.exec(cwe);
   return m ? `${CWE_DEF}${m[1]}.html` : null;
+}
+
+/** `G0007` -> its MITRE ATT&CK group page; anything else -> null. */
+export function attackGroupUrl(id: string): string | null {
+  return /^G\d{4}$/.test(id) ? `${ATTACK_GROUP}${id}/` : null;
 }
