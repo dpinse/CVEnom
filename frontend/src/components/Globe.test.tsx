@@ -11,7 +11,7 @@ import { server, setupMsw } from "../test/shell";
 import Globe from "./Globe";
 import { GlobeProvider, useGlobe } from "./GlobeContext";
 import { GlobeBoundary } from "./LazyGlobe";
-import { CHORO_MIX, CHORO_TOKENS, mixColor } from "./geoSummary";
+import { CHORO_STEPS, mixColor } from "./geoSummary";
 import { CANVAS_LABEL, DATA_DEADLINE_MS, ERROR_GRACE_MS, IDLE_RESUME_MS, dataLayers, type MapMode } from "./globeMap";
 
 type Handler = (e?: unknown) => void;
@@ -208,11 +208,6 @@ const DARK = {
   "--live": "#ff2f45",
   "--scope": "#6fb0d4",
   "--text": "#e9eef4",
-  "--o1": "#c1e6b8",
-  "--o2": "#f2e47a",
-  "--o3": "#eeb45a",
-  "--o4": "#ea7a72",
-  "--o5": "#d98bd9",
 };
 
 function runFrames(n: number, stepMs = 16) {
@@ -369,15 +364,15 @@ describe("<Globe> map wiring", () => {
         ocean: "#000",
         land: "#2b3f54",
         border: "#4d7093",
-        scale: ["#c1e6b8", "#f2e47a", "#eeb45a", "#ea7a72", "#d98bd9"],
+        alert: "#ff2f45",
         text: "#fff",
       }).map((l) => l.type),
     ).toEqual(["fill", "line", "line"]);
     const fill = m.layers.find((l) => l.id === "countries")!.paint!["fill-color"] as unknown[];
     expect(fill.slice(0, 2)).toEqual(["match", ["get", "bucket"]]);
-    CHORO_TOKENS.forEach((tok, i) => {
+    CHORO_STEPS.forEach((p, i) => {
       expect(fill[2 + i * 2]).toBe(i);
-      expect(fill[3 + i * 2]).toBe(mixColor(DARK["--land"], DARK[tok], CHORO_MIX));
+      expect(fill[3 + i * 2]).toBe(mixColor(DARK["--land"], DARK["--live"], p));
     });
     expect(fill[fill.length - 1]).toBe(DARK["--land"]);
     const border = m.layers.find((l) => l.id === "borders")!.paint!;
@@ -515,7 +510,7 @@ describe("<Globe> resilience", () => {
       ...DARK,
       "--ocean": "#bcd4e8",
       "--land": "#eef4fa",
-      "--o1": "#a0d896",
+      "--live": "#c00f24",
       "--border-geo": "#7ea3c0",
       "--text": "#0f1a27",
     };
@@ -525,7 +520,7 @@ describe("<Globe> resilience", () => {
     expect(m.paint["hover-outline"]?.["line-color"]).toBe("#0f1a27");
     const fill = m.paint.countries?.["fill-color"] as unknown[];
     expect(fill[fill.length - 1]).toBe("#eef4fa");
-    expect(fill[3]).toBe(mixColor("#eef4fa", "#a0d896", CHORO_MIX));
+    expect(fill[3]).toBe(mixColor("#eef4fa", "#c00f24", CHORO_STEPS[0]));
     expect(maps()).toHaveLength(1);
   });
 });

@@ -45,9 +45,8 @@ export function isIso2(code: unknown): code is string {
 
 // ---- choropleth ---------------------------------------------------------------
 
-/** Outlook scale tokens, one per bucket 0..4 (marginal..high), and how much of each the map mixes into the land. */
-export const CHORO_TOKENS = ["--o1", "--o2", "--o3", "--o4", "--o5"] as const;
-export const CHORO_MIX = 0.85;
+/** Share of the alert colour (--live) mixed into the land colour, per bucket 0..4 (deeper red = more activity). */
+export const CHORO_STEPS = [0.16, 0.32, 0.5, 0.7, 0.9] as const;
 export type Bucket = 0 | 1 | 2 | 3 | 4;
 
 /** sqrt-scaled bucket of `n` against `max`; null when there is nothing to paint (n or max not positive, or NaN). */

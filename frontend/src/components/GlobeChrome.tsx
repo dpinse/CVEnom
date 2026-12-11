@@ -5,7 +5,7 @@
  */
 import type { CSSProperties } from "react";
 import { ExternalLink } from "../lib/text";
-import { bucketRanges, CHORO_TOKENS, type GeoKind, KIND_TOKEN, rankCountries } from "./geoSummary";
+import { bucketRanges, CHORO_STEPS, type GeoKind, KIND_TOKEN, rankCountries } from "./geoSummary";
 
 /**
  * Colour swatch for a hotspot kind. The colour comes from KIND_TOKEN, the same mapping the map
@@ -43,8 +43,8 @@ export function MapLegend({ countries, max, rangeLabel }: { countries: number; m
         <ul className="steps" aria-label="Events per country">
           {ranges.map((r, b) =>
             r ? (
-              <li key={CHORO_TOKENS[b]}>
-                <i style={{ "--sw": `var(${CHORO_TOKENS[b]})` } as CSSProperties} aria-hidden="true" />
+              <li key={b}>
+                <i style={{ "--p": `${CHORO_STEPS[b] * 100}%` } as CSSProperties} aria-hidden="true" />
                 {r[0] === r[1] ? r[0] : `${r[0]}–${r[1]}`}
               </li>
             ) : null,

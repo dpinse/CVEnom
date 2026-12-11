@@ -76,10 +76,9 @@ describe("tokens.css", () => {
     expect(dark["--font-body"]).toContain("Public Sans");
     expect(dark["--font-mono"]).toContain("IBM Plex Mono");
   });
-  it("outlook scale chips keep their ink text >= 4.5:1", () => {
-    for (const k of ["--o1", "--o2", "--o3", "--o4", "--o5"]) {
-      expect(contrast(dark["--ink-on-scale"], dark[k]), k).toBeGreaterThanOrEqual(4.5);
-    }
+  it("the level chip's --on-live text holds >= 4.5:1 on --live in both themes", () => {
+    expect(contrast(dark["--on-live"], dark["--live"])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(light["--on-live"], light["--live"])).toBeGreaterThanOrEqual(4.5);
   });
 });
 
