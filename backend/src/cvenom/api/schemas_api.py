@@ -142,6 +142,7 @@ class VelocityOut(BaseModel):
 class SummaryOut(BaseModel):
     range: str
     new_kev: int
+    new_kev_cisa: int
     kev_due_soon: int
     new_critical: int
     public_exploits: int
