@@ -402,6 +402,7 @@ describe("SummaryLine", () => {
         HttpResponse.json({
           range: "7d",
           new_kev: 3,
+          new_kev_cisa: 3,
           kev_due_soon: 2,
           new_critical: 11,
           public_exploits: 5,
@@ -411,7 +412,7 @@ describe("SummaryLine", () => {
     );
     renderAt(<SummaryLine range="7d" />);
     expect(await screen.findByRole("heading", { level: 1, name: "Moderate outlook, last 7 days" })).toBeInTheDocument();
-    expect(screen.getByText("Set by 3 new KEV listings and 2 KEV deadlines this week.")).toBeInTheDocument();
+    expect(screen.getByText("Set by 3 new CISA KEV listings and 2 KEV deadlines this week.")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Level 4 of 5" })).toBeInTheDocument();
     const hrefOf = (name: RegExp) => screen.getByRole("link", { name }).getAttribute("href");
     await waitFor(() => expect(screen.getByRole("link", { name: /new KEV listings/ })).toHaveTextContent("3"));
@@ -451,6 +452,7 @@ describe("Dashboard range wiring", () => {
       record("summary", {
         range: "7d",
         new_kev: 0,
+        new_kev_cisa: 0,
         kev_due_soon: 0,
         new_critical: 0,
         public_exploits: 0,
@@ -493,6 +495,7 @@ describe("Dashboard range wiring", () => {
         HttpResponse.json({
           range: "7d",
           new_kev: 0,
+          new_kev_cisa: 0,
           kev_due_soon: 0,
           new_critical: 0,
           public_exploits: 0,
