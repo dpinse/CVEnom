@@ -428,11 +428,18 @@ attestations. Every action is pinned to a commit SHA; Trivy is installed from it
 with a pinned version and SHA-256 (`.github/actions/setup-trivy`). To bump Trivy, change both
 `version` and `sha256` there (the hash is in the release's `trivy_<version>_checksums.txt`).
 
-To run the published images instead of building locally, point the `image:` keys in
-`deploy/docker-compose.prod.yml` at the GHCR tags and drop `build:`. New GHCR packages are
-private: make them public in the package settings, or `docker login ghcr.io` on the host first.
+`deploy/docker-compose.prod.yml` runs the published images, `ghcr.io/dpinse/cvenom-backend` and
+`ghcr.io/dpinse/cvenom-frontend`, at one tag: `CVENOM_VERSION` in `.env` (default `2026.12.2`). To
+upgrade, set the new version and run `docker compose --env-file ./.env -f deploy/docker-compose.prod.yml pull`,
+then `up -d`. New GHCR packages are private: make them public in the package settings, or
+`docker login ghcr.io` on the host first.
+
+**Run a local build.** Build both images under the names compose expects, with a version that
+is not a published tag, and set `CVENOM_VERSION` to it:
+`docker build -t ghcr.io/dpinse/cvenom-backend:local backend`, the same for `frontend`, then
+`CVENOM_VERSION=local`.
 
 ## Security notes
 
-- After a user is deactivated, an already-open live WebSocket stays connected until its access token
-  expires (at most 15 minutes). It carries only "data changed" hints and no data.
+- After a user is deactivated or a session revoked, an already-open live WebSocket is closed within
+  30 seconds (the next session check). It carries only "data changed" hints and no data.

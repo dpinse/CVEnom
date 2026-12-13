@@ -229,7 +229,7 @@ def test_env_example_trusted_proxy_cidrs_has_gateway_and_nginx():
 
 def test_frontend_service_hardened_and_pinned(compose):
     f = compose["services"]["frontend"]
-    assert f["build"]["context"] == "../frontend"
+    assert f["image"] == "ghcr.io/dpinse/cvenom-frontend:${CVENOM_VERSION:-2026.12.2}"
     assert f["networks"] == {"cvenom": {"ipv4_address": NGINX_IP}}
     assert f["read_only"] is True
     assert f["cap_drop"] == ["ALL"]
