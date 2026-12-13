@@ -2,7 +2,7 @@
 
 import json
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import datetime, time, timezone
 from urllib.parse import urlsplit
 
@@ -46,9 +46,16 @@ def is_nuclei_reference(url: str) -> bool:
 
 
 def derived_events(
-    cves: Iterable[NormalizedCve], *, collector: str | None, now: datetime, cfg: Settings
+    cves: Iterable[NormalizedCve], *, collector: str | None, now: datetime, cfg: Settings,
+    epss_before: Mapping[str, float | None] | None = None,
 ) -> list[NormalizedCveEvent]:
-    """Timeline events implied by the CVE records a collector just delivered."""
+    """Timeline events implied by the CVE records a collector just delivered.
+
+    ``epss_before``: each CVE's stored percentile before this update. "EPSS crossed" is only
+    an observed crossing (below the threshold before, at or above now); a CVE first seen
+    already above it (Log4Shell) gets no event, since when it crossed is unknown.
+    """
+    before = epss_before or {}
     out: list[NormalizedCveEvent] = []
     published_source = SOURCE_LABELS.get(collector, collector or "CVEnom")
     for cve in cves:
@@ -67,8 +74,9 @@ def derived_events(
         if cve.kev and cve.kev_added is not None:
             add("kev_added", datetime.combine(cve.kev_added, time.min, tzinfo=timezone.utc),
                 KEV_SOURCE_LABELS.get(cve.kev_source, "KEV"))
-        if (cve.epss_percentile is not None
-                and cve.epss_percentile >= cfg.epss_percentile_threshold):
+        prior = before.get(cve.cve_id)
+        if (cve.epss_percentile is not None and prior is not None
+                and prior < cfg.epss_percentile_threshold <= cve.epss_percentile):
             add("epss_crossed", now, "FIRST EPSS", {"percentile": cve.epss_percentile})
         if collector == "nvd" and cve.last_modified is not None:
             add("nvd_modified", cve.last_modified, "NVD")
