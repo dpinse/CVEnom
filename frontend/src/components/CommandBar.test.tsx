@@ -46,23 +46,27 @@ describe("navigation", () => {
 });
 
 describe("live status", () => {
-  test("announces status as visually hidden text and shows updated time", () => {
+  test("shows the update as relative time, the exact UTC time on hover, and the status when down", () => {
     handlers();
     guest();
-    live = { status: "reconnecting", lastUpdated: new Date(2026, 10, 5, 9, 7).getTime() };
+    const at = Date.now() - 2 * 60_000;
+    live = { status: "reconnecting", lastUpdated: at };
     bar();
     expect(screen.getByText("Live updates: reconnecting")).toHaveClass("sr-only");
-    expect(screen.getByText(/updated 09:07/)).toBeInTheDocument();
-    expect(screen.getByText("reconnecting")).toBeInTheDocument();
+    const time = screen.getByText("Updated 2 minutes ago");
+    const iso = new Date(at).toISOString();
+    expect(time).toHaveAttribute("dateTime", iso);
+    expect(time).toHaveAttribute("title", `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`);
+    expect(screen.getByText("· reconnecting")).toBeInTheDocument();
   });
 
-  test("shows only the updated time while live", () => {
+  test("shows only the update time while live", () => {
     handlers();
     guest();
-    live = { status: "live", lastUpdated: new Date(2026, 10, 5, 9, 7).getTime() };
+    live = { status: "live", lastUpdated: Date.now() };
     bar();
-    expect(screen.getByText(/updated 09:07/)).toBeInTheDocument();
-    expect(screen.queryByText(/^(live|reconnecting|offline)$/)).toBeNull();
+    expect(screen.getByText("Updated just now")).toBeInTheDocument();
+    expect(screen.queryByText(/· (live|reconnecting|offline)/)).toBeNull();
   });
 });
 

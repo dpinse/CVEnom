@@ -1,6 +1,8 @@
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useLiveUpdates, type LiveStatus } from "../lib/live";
 import { useRange } from "../lib/range";
+import { relTime } from "../lib/relTime";
+import { useNow } from "../lib/useNow";
 import { useTheme } from "../lib/theme";
 import { RangeControl } from "./RangeControl";
 import { UserMenu } from "./UserMenu";
@@ -11,8 +13,8 @@ const STATUS_TEXT: Record<LiveStatus, string> = {
   offline: "Live updates: offline",
 };
 
-const hhmm = (ms: number) =>
-  new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
+/** "2026-12-13 21:40 UTC" for the hover title. */
+const utcMinute = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
 
 /** The CVEnom mark: a radar scope with a sweep line. */
 function Radar() {
@@ -28,16 +30,18 @@ function Radar() {
 
 function LiveStatusReadout() {
   const { status, lastUpdated } = useLiveUpdates();
+  const now = useNow(30_000);
+  const iso = lastUpdated !== null ? new Date(lastUpdated).toISOString() : null;
   return (
     <div className="readout">
       <span className="sr-only">{STATUS_TEXT[status]}</span>
-      {lastUpdated !== null && <span className="mono updated">{`updated ${hhmm(lastUpdated)}`}</span>}
-      {/* Only when the feed is down, so a stale "updated" time is never read as current. */}
-      {status !== "live" && (
-        <span className="mono" aria-hidden="true">
-          {status}
-        </span>
+      {iso !== null && (
+        <time className="updated" dateTime={iso} title={utcMinute(iso)}>
+          {`Updated ${relTime(iso, now)}`}
+        </time>
       )}
+      {/* Only when the feed is down, so a stale "updated" time is never read as current. */}
+      {status !== "live" && <span aria-hidden="true">{`· ${status}`}</span>}
     </div>
   );
 }
