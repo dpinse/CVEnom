@@ -617,9 +617,24 @@ async def test_detail_exploit_reference_from_poc_event(db_session):
     ev(db_session, "CVE-2024-0001", "poc_published", "other", 4, url="https://edb.test/1")
     ev(db_session, "CVE-2024-0001", "poc_published", "bad", 3, url="javascript:alert(1)")
     ev(db_session, "CVE-2024-0001", "poc_published", "bad2", 2, url=7)
-    refs = (await get(db_session, "/api/cves/CVE-2024-0001")).json()["references"]
-    assert refs == [{"url": "https://a.test/ref", "tags": ["Vendor"]},
-                    {"url": "https://edb.test/1", "tags": ["Exploit"]}]
+    body = (await get(db_session, "/api/cves/CVE-2024-0001")).json()
+    # Exploit links live in pocs now, not mixed into the references.
+    assert body["references"] == [{"url": "https://a.test/ref", "tags": ["Vendor"]}]
+    assert body["pocs"] == [{"url": "https://edb.test/1", "source": "exploitdb"}]
+
+
+async def test_detail_pocs_stored_links_first_then_events_deduped(db_session):
+    cve(db_session, "CVE-2024-0001", pocs=[
+        {"url": "https://github.com/a/poc", "source": "PoC-in-GitHub"},
+        {"url": "javascript:alert(1)", "source": "PoC-in-GitHub"},
+        {"url": "https://github.com/b/poc", "source": ""},
+        "junk",
+    ])
+    ev(db_session, "CVE-2024-0001", "poc_published", "Metasploit", 5, url="https://msf.test/m")
+    ev(db_session, "CVE-2024-0001", "poc_published", "PoC-in-GitHub", 4, url="https://github.com/a/poc")
+    pocs = (await get(db_session, "/api/cves/CVE-2024-0001")).json()["pocs"]
+    assert pocs == [{"url": "https://github.com/a/poc", "source": "PoC-in-GitHub"},
+                    {"url": "https://msf.test/m", "source": "Metasploit"}]
 
 
 async def test_detail_invalid_range_422(db_session):
@@ -718,7 +733,7 @@ async def test_metasploit_only_cve_has_poc_badge_filter_and_reference(db_session
     body = (await get(db_session, "/api/cves/CVE-2021-44228")).json()
     assert body["poc_badge"] is True
     url = "https://github.com/rapid7/metasploit-framework/blob/master/modules/exploits/a/b.rb"
-    assert {"url": url, "tags": ["Exploit"]} in body["references"]
+    assert {"url": url, "source": "Metasploit"} in body["pocs"]
     assert (await get(db_session, "/api/cves/CVE-2024-0001")).json()["poc_badge"] is False
 
 
