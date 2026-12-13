@@ -18,12 +18,8 @@ from cvenom.models import Story
 
 _WS = re.compile(r"\s+")
 _SEP = "\x1f"  # unit separator: keeps (title, summary) pairs unambiguous
-# Drop CLOSED script/style elements together with their contents (bleach would keep
-# the text). An unclosed <script>/<style> is left for bleach, which strips the tag
-# token and escapes the rest, so the text after it is never silently truncated.
-_SCRIPT_BLOCK = re.compile(
-    r"<(script|style)\b[^>]*>.*?</\1\s*>", re.IGNORECASE | re.DOTALL
-)
+_SCRIPT_OPEN = re.compile(r"<(script|style)\b", re.IGNORECASE)
+_SCRIPT_CLOSE = {n: re.compile(rf"</{n}\s*>", re.IGNORECASE) for n in ("script", "style")}
 _MAX_DECODE_PASSES = 5
 
 
@@ -50,6 +46,36 @@ def _decode_to_fixed_point(text: str) -> str | None:
     return None
 
 
+def _drop_script_blocks(text: str) -> str:
+    """Drop CLOSED script/style elements together with their contents (bleach would keep
+    the text). An unclosed <script>/<style> is left for bleach, which strips the tag
+    token and escapes the rest, so the text after it is never silently truncated.
+
+    Same matches as ``<(script|style)\\b[^>]*>.*?</\\1\\s*>`` but linear time: that regex
+    rescanned to the end of the text from every unclosed opener (O(n^2) on feed text).
+    """
+    out: list[str] = []
+    keep = pos = 0
+    gt = -1  # first ">" at or after the current opener; reused while still ahead of it
+    unclosed: set[str] = set()  # a name with no closer after some point has none after any later one
+    while (m := _SCRIPT_OPEN.search(text, pos)) is not None:
+        if gt < m.end():
+            gt = text.find(">", m.end())
+            if gt < 0:
+                break
+        name = m.group(1).lower()
+        close = None if name in unclosed else _SCRIPT_CLOSE[name].search(text, gt + 1)
+        if close is None:
+            unclosed.add(name)
+            pos = m.end()
+            continue
+        out.append(text[keep : m.start()])
+        out.append(" ")
+        keep = pos = close.end()
+    out.append(text[keep:])
+    return "".join(out)
+
+
 def sanitize_text(raw: str | None) -> str:
     """Return entity-escaped plain text with all tags and script/style content removed.
 
@@ -63,7 +89,7 @@ def sanitize_text(raw: str | None) -> str:
     if decoded is None:
         # Pathological nesting: fail closed rather than store a partially cleaned value.
         return ""
-    without_blocks = _SCRIPT_BLOCK.sub(" ", decoded)
+    without_blocks = _drop_script_blocks(decoded)
     escaped = bleach.clean(without_blocks, tags=[], attributes={}, strip=True)
     return _WS.sub(" ", escaped).strip()
 

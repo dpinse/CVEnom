@@ -208,6 +208,25 @@ def test_token_expiry_closes_4401(db_session, server, monkeypatch):
         assert ei.value.code == 4401
 
 
+@pytest.mark.parametrize("end", ["revoke", "deactivate"])
+def test_open_socket_closed_4401_after_revoke_or_deactivate(db_session, server, monkeypatch, end):
+    monkeypatch.setattr(routes_ws, "WS_PING_S", 0.1)
+    token, row = token_for(db_session)
+    with TestClient(make_app(db_session, server, public_read=False)) as c:
+        with pytest.raises(WebSocketDisconnect) as ei:
+            with c.websocket_connect("/api/ws/live") as ws:
+                ws.send_text(json.dumps({"type": "auth", "token": token}))
+                assert json.loads(ws.receive_text()) == {"type": "ping"}  # authenticated
+                if end == "revoke":
+                    row.revoked_at = datetime.now(UTC)
+                else:
+                    db_session.query(User).filter_by(email="ws@example.com").update({"is_active": False})
+                db_session.flush()
+                for _ in range(50):
+                    ws.receive_text()
+        assert ei.value.code == 4401
+
+
 def test_deactivated_user_4401(db_session, server):
     token, _ = token_for(db_session)
     db_session.query(User).filter_by(email="ws@example.com").update({"is_active": False})

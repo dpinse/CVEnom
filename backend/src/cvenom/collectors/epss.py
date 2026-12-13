@@ -14,6 +14,9 @@ log = logging.getLogger(__name__)
 EPSS_URL = "https://api.first.org/data/v1/epss"
 PAGE_SIZE = 10000
 PAGE_DELAY = 1.0
+# ~3x the real feed (~30 pages). Over it the run FAILS (scores kept from the last run) instead of
+# fetching and holding pages without end for an upstream that never reports the last page.
+MAX_PAGES = 100
 
 
 async def _sleep(delay: float) -> None:
@@ -63,6 +66,8 @@ class EpssCollector(Collector):
             offset += len(data)
             if offset >= int(page.get("total") or 0):
                 break
+            if len(pages) >= MAX_PAGES:
+                raise RuntimeError(f"epss: more than MAX_PAGES={MAX_PAGES} pages; run failed")
         return pages
 
     def normalize(self, raw: list[dict]) -> CollectorResult:

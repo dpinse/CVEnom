@@ -87,6 +87,18 @@ async def test_fetch_stops_on_empty_page_even_if_total_larger():
     assert [c.cve_id for c in EpssCollector().normalize(raw).cves] == ["CVE-2026-0001"]
 
 
+@respx.mock
+async def test_fetch_fails_past_max_pages(monkeypatch, fast_sleep):
+    monkeypatch.setattr(epss, "MAX_PAGES", 3)
+    route = respx.get(EPSS_URL).mock(  # a huge total and never an empty page
+        side_effect=lambda req: httpx.Response(200, json=_page([_rec("CVE-2026-0001")], 10**9, 0))
+    )
+    collector = EpssCollector()
+    assert (await collector.run()).cves == []
+    assert "MAX_PAGES" in str(collector.last_error)
+    assert route.call_count == 3
+
+
 def test_enrich_only_and_registration():
     assert EpssCollector.enrich_only is True
     assert REGISTRY["epss"] is EpssCollector
