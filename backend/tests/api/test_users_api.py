@@ -291,7 +291,7 @@ async def test_password_change_requires_auth_forbids_extra_and_is_rate_limited(c
                                    "new_password": NEW_PW}, headers=ctx["mh"])
             statuses.append(r.status_code)
     assert statuses[0] == 401
-    assert 429 in statuses  # enforce_login_limits keyed on the email
+    assert 429 in statuses  # enforce_password_change_limits, per user
 
 
 # ------------------------------------------------------------ reset

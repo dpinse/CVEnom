@@ -1,8 +1,9 @@
 # Weekly refresh of the hash-pinned backend lock files, which Dependabot cannot read.
 #
-# Recompiles backend/requirements.lock and backend/build-constraints.lock with --upgrade (same
-# command as docs/deploy.md). If anything changed, force-pushes the branch deps/python-locks and
-# opens a PR (or refreshes the open one). Pushes made with GITHUB_TOKEN start no workflows, so CI
+# Recompiles backend/requirements.lock, requirements-dev.lock and build-constraints.lock with
+# --upgrade (same commands as docs/deploy.md). --no-build: resolution reads wheel metadata only and
+# never runs a package's build code, so an upstream release cannot run code in this job. If
+# anything changed, force-pushes the branch deps/python-locks and opens a PR (or refreshes the open one). Pushes made with GITHUB_TOKEN start no workflows, so CI
 # is dispatched on that branch explicitly; its checks then show on the PR.
 #
 # Needs: Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
@@ -40,6 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          persist-credentials: false # the token goes to the push step only
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -49,12 +51,16 @@ jobs:
           python -m pip install --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/uv.txt"
       - name: Recompile with --upgrade
         run: |
-          compile() { uv pip compile "$1" --upgrade --generate-hashes --python-platform linux \
-            --python-version "$PYTHON_VERSION" --no-header -q -o "$2"; }
-          header="$(head -n 3 requirements.lock)"  # the hand-written header the tests check
-          compile pyproject.toml requirements.lock
-          { printf '%s\n' "$header"; cat requirements.lock; } > "$RUNNER_TEMP/req" && mv "$RUNNER_TEMP/req" requirements.lock
-          compile build-requirements.in build-constraints.lock
+          compile() { uv pip compile "$@" --no-build --generate-hashes --python-platform linux \
+            --python-version "$PYTHON_VERSION" --no-header -q; }
+          keep_header() {  # the hand-written header (3 lines) the tests and readers rely on
+            header="$(head -n 3 "$1")"
+            { printf '%s\n' "$header"; cat "$1.new"; } > "$1" && rm "$1.new"
+          }
+          compile pyproject.toml --upgrade -o requirements.lock.new && keep_header requirements.lock
+          # dev lock: runtime versions held to the fresh requirements.lock
+          compile pyproject.toml --upgrade --extra dev -c requirements.lock -o requirements-dev.lock.new && keep_header requirements-dev.lock
+          compile build-requirements.in --upgrade -o build-constraints.lock
       - name: Open or update the PR
         env:
           GH_TOKEN: ${{ github.token }}
@@ -63,12 +69,15 @@ jobs:
             echo "Lock files already current."
             exit 0
           fi
-          changes="$(git diff -U0 -- requirements.lock build-constraints.lock | grep -E '^[-+][A-Za-z0-9_.-]+==' | sed 's/ \\$//' | sort -k1.2 || true)"
+          changes="$(git diff -U0 -- requirements.lock requirements-dev.lock build-constraints.lock | grep -E '^[-+][A-Za-z0-9_.-]+==' | sed 's/ \\$//' | sort -k1.2 || true)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C "$BRANCH"
           git commit -qam "chore(deps): refresh backend lock files" -m "$changes"
-          git push --force origin "HEAD:$BRANCH"
+          # checkout did not persist the token; pass it to this one command (same header checkout uses)
+          basic="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$basic"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic" push --force origin "HEAD:$BRANCH"
           body="$(printf 'Weekly `uv pip compile --upgrade` of the backend lock files.\n\n```diff\n%s\n```\n\nCI was dispatched on this branch; review its result before merging.' "$changes")"
           if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
             gh pr create --base main --head "$BRANCH" --title "chore(deps): refresh backend lock files" --body "$body"

@@ -268,6 +268,26 @@ def test_run_collector_failure_does_not_advance(db_session, factory, fake_regist
     assert lock.released == ["fake_t"]
 
 
+def test_run_collector_deadline_fails_the_run(db_session, factory, fake_registry, caplog):
+    import asyncio
+
+    from cvenom.tasks import run_collector
+
+    class Slow(make_fake()):
+        cadence_seconds = 0.05
+
+        async def fetch(self):
+            await asyncio.sleep(5)  # a trickling upstream
+
+    Slow.name = "fake_t"
+    fake_registry(Slow)
+    lock = FakeLock()
+    out = run_collector("fake_t", session_factory=factory, lock=lock)
+    assert out["ok"] is False and lock.released == ["fake_t"]
+    assert db_session.get(CollectorRun, "fake_t") is None
+    assert "deadline" in caplog.text
+
+
 def test_run_collector_prepare_feeds_the_collector_database_input(db_session, factory, fake_registry):
     from cvenom.tasks import run_collector
     seen = []

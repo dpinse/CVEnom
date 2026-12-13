@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 # ASCII digits only (no Unicode digits), anchored on the whole string via fullmatch.
 CVE_ID_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.ASCII)
 COUNTRY_RE = re.compile(r"[A-Z]{2}", re.ASCII)
-_BAD_URL_CHARS = re.compile(r"[\s\x00-\x1f\x7f]")
+# Backslash too: urlsplit keeps it in the host, but a browser reads it as "/" (http://x.onion\y/).
+_BAD_URL_CHARS = re.compile(r"[\s\x00-\x1f\x7f\\]")
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 MIN_YEAR, MAX_YEAR = 1970, 2100
 MAX_FUTURE_SKEW = timedelta(hours=1)
@@ -91,7 +92,7 @@ def _is_onion_host(hostname: str) -> bool:
 
 def _check_http_url(url: str) -> None:
     if not url or _BAD_URL_CHARS.search(url):
-        raise ValueError("url is empty or contains whitespace/control characters")
+        raise ValueError("url is empty or contains whitespace/control characters or a backslash")
     if _URL_MARKUP_CHARS.intersection(url):
         raise ValueError("url contains markup characters")
     try:
