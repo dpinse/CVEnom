@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from cvenom.collectors import base
-from cvenom.collectors.base import Collector, CollectorResult, http_get_json, register
+from cvenom.collectors.base import Collector, CollectorResult, http_get_json, next_batch, register
 from sqlalchemy import select
 
 from cvenom.config import get_settings
@@ -166,15 +166,8 @@ class NvdCollector(Collector):
         """
         limit = BACKFILL_WITH_KEY if get_settings().nvd_api_key else BACKFILL_NO_KEY
         after = state.get("backfill_after") if isinstance(state.get("backfill_after"), str) else ""
-
-        def ids(*cond) -> list[str]:
-            q = select(Cve.cve_id).where(Cve.last_modified.is_(None), *cond).order_by(Cve.cve_id)
-            return list(session.scalars(q.limit(limit)))
-
-        queued = ids(Cve.cve_id > after)
-        if len(queued) < limit and after:
-            queued += [i for i in ids(Cve.cve_id <= after) if i not in queued][: limit - len(queued)]
-        state["backfill_ids"] = queued
+        stmt = select(Cve.cve_id).where(Cve.last_modified.is_(None))
+        state["backfill_ids"] = next_batch(session, stmt, Cve.cve_id, after, limit)
 
     async def fetch(self, since: datetime | None = None) -> list[dict]:
         settings = get_settings()
