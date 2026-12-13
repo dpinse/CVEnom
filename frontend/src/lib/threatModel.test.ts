@@ -82,6 +82,7 @@ const detail = (o: Partial<CveDetail> = {}): CveDetail =>
     cvss_severity: null,
     cwes: [],
     references: [],
+    pocs: [],
     last_modified: null,
     events: [],
     affected_versions: [],
@@ -156,6 +157,13 @@ describe("versionText", () => {
     [{}, "all versions", "No fix listed"],
   ])("%j", (o, affected, fixed) => {
     expect(versionText(v(o))).toEqual({ affected, fixed });
+  });
+  test("a patched CVE says Vendor patch where no fixed version is listed, and keeps a real one", () => {
+    expect(versionText(v({ introduced: "4.8", last_affected: "4.8" }), true)).toEqual({
+      affected: "4.8",
+      fixed: "Vendor patch",
+    });
+    expect(versionText(v({ fixed: "1.4" }), true).fixed).toBe("1.4");
   });
 });
 

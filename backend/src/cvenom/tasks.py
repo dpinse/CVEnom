@@ -140,6 +140,7 @@ def run_collector(name: str, *, session_factory=session_scope, lock: CollectorLo
             if enrich_only:
                 # Lets enrich-only collectors (EPSS) notice newly created CVE rows.
                 state["cve_count"] = session.scalar(select(func.count()).select_from(Cve))
+            cls.prepare(session, state)
             collector = cls(since=since, state=state)
             result = asyncio.run(collector.run())
             if collector.last_error is not None:

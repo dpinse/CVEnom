@@ -5,6 +5,7 @@ import { dayOf } from "./format";
 
 export function WhatToDo({ d }: { d: CveDetail }) {
   const versions = d.affected_versions ?? [];
+  const patched = d.patch_available === true;
   return (
     <section className="blk" aria-labelledby="t-todo">
       <h2 id="t-todo">What to do</h2>
@@ -39,7 +40,7 @@ export function WhatToDo({ d }: { d: CveDetail }) {
             </thead>
             <tbody>
               {versions.map((v, i) => {
-                const t = versionText(v);
+                const t = versionText(v, patched);
                 return (
                   <tr key={`${v.product}#${v.introduced}#${v.fixed}#${v.last_affected}#${i}`}>
                     <td>
@@ -48,7 +49,7 @@ export function WhatToDo({ d }: { d: CveDetail }) {
                     <td className="mono">
                       <Text value={t.affected} />
                     </td>
-                    <td className={`mono${v.fixed ? "" : " nofix"}`}>
+                    <td className={`mono${v.fixed || patched ? "" : " nofix"}`}>
                       <Text value={t.fixed} />
                     </td>
                     <td className="muted">{v.source}</td>

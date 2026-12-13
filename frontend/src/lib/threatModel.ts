@@ -106,7 +106,7 @@ export function ladderStages(d: CveDetail): LadderStage[] {
       evidence: poc
         ? `${poc.source} · ${isoDay(poc.occurred_at)}`
         : d.poc_badge
-          ? "Public exploit known"
+          ? ((d.pocs ?? [])[0]?.source ?? "Public exploit known")
           : "None found",
     },
     {
@@ -122,7 +122,9 @@ export function ladderStages(d: CveDetail): LadderStage[] {
   ];
 }
 
-export function versionText(v: AffectedVersion): { affected: string; fixed: string } {
+/** `patched`: the CVE is known to be fixed, so a row without a fixed version (NVD lists exact
+ * versions; vendors like Microsoft ship KB updates, not new versions) is not "no fix". */
+export function versionText(v: AffectedVersion, patched = false): { affected: string; fixed: string } {
   let affected = "all versions";
   if (v.fixed) {
     affected = v.introduced ? `from ${v.introduced} before ${v.fixed}` : `before ${v.fixed}`;
@@ -134,7 +136,7 @@ export function versionText(v: AffectedVersion): { affected: string; fixed: stri
           ? `from ${v.introduced} through ${v.last_affected}`
           : `through ${v.last_affected}`;
   }
-  return { affected, fixed: v.fixed ?? "No fix listed" };
+  return { affected, fixed: v.fixed ?? (patched ? "Vendor patch" : "No fix listed") };
 }
 
 const HEADLINE_MAX = 140;

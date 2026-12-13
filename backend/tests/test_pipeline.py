@@ -9,7 +9,7 @@ from cvenom import pipeline
 from cvenom.collectors.base import CollectorResult
 from cvenom.models import Cve, Story, StoryCveLink
 from cvenom.pipeline import ingest, lane_views
-from cvenom.schemas import NormalizedCve, NormalizedStory
+from cvenom.schemas import NormalizedCve, NormalizedCveEvent, NormalizedStory
 from cvenom.scoring import Lane
 
 NOW = datetime(2026, 10, 21, 12, tzinfo=timezone.utc)
@@ -624,6 +624,24 @@ def test_upsert_replaces_per_source(db_session):
     assert len(db_session.get(Cve, "CVE-2026-6001").affected_versions) == 2
 
 
+def test_ingest_pocs_replace_per_source_capped_and_sanitized(db_session):
+    def run(source, *urls):
+        pocs = [{"url": u, "source": source} for u in urls]
+        ingest(db_session, CollectorResult(cves=[NormalizedCve(cve_id="CVE-2026-6003", pocs=pocs)]))
+        return [(p["source"], p["url"]) for p in db_session.get(Cve, "CVE-2026-6003").pocs]
+
+    run("PoC-in-GitHub", "https://github.com/a/1", "javascript:alert(1)")  # invalid url dropped
+    assert run("Metasploit", "https://msf.test/m") == [
+        ("PoC-in-GitHub", "https://github.com/a/1"), ("Metasploit", "https://msf.test/m")]
+    # A source's next list replaces only its own links, at most 10 kept.
+    got = run("PoC-in-GitHub", *[f"https://github.com/b/{i}" for i in range(12)])
+    assert got[0] == ("Metasploit", "https://msf.test/m") and len(got) == 11
+    assert run("<b>X</b>", "https://x.test/?a=1&b=2")[-1] == ("X", "https://x.test/?a=1&amp;b=2")
+    # None (not provided) leaves the stored links alone
+    ingest(db_session, CollectorResult(cves=[NormalizedCve(cve_id="CVE-2026-6003")]))
+    assert len(db_session.get(Cve, "CVE-2026-6003").pocs) == 12
+
+
 def test_ingest_sanitizes_affected_versions(db_session):
     ingest(db_session, CollectorResult(cves=[NormalizedCve(
         cve_id="CVE-2026-6002",
@@ -729,3 +747,25 @@ def test_kev_with_high_epss_stays_out_of_likely(db_session):
     views = lane_views(db_session, NOW)
     assert [v.cve_id for v in views[Lane.EXPLOITED]] == ["CVE-2026-7010"]
     assert views[Lane.LIKELY] == []
+
+
+def test_pocs_gone_clears_links_and_badge_only_without_other_evidence(db_session):
+    gh = "PoC-in-GitHub"
+    link = lambda src, n: {"url": f"https://x.test/{src}/{n}", "source": src}  # noqa: E731
+    cves = [
+        NormalizedCve(cve_id="CVE-2026-7001", poc_badge=True, pocs=[link(gh, 1)]),  # GitHub only
+        NormalizedCve(cve_id="CVE-2026-7002", poc_badge=True, pocs=[link(gh, 2), link("Other", 2)]),
+        NormalizedCve(cve_id="CVE-2026-7003", poc_badge=True, pocs=[link(gh, 3)]),  # + a Metasploit event
+        NormalizedCve(cve_id="CVE-2026-7004", poc_badge=True),  # badge, no links (the 85 seen in dev)
+    ]
+    ev = NormalizedCveEvent(cve_id="CVE-2026-7003", kind="poc_published", occurred_at=NOW, source="Metasploit")
+    ingest(db_session, CollectorResult(cves=cves, cve_events=[ev]))
+    ids = ["CVE-2026-7001", "CVE-2026-7002", "CVE-2026-7003", "CVE-2026-7004", "CVE-2026-7999"]  # 7999: untracked
+    ingest(db_session, CollectorResult(pocs_gone={gh: ids}))
+    got = {i: db_session.get(Cve, i) for i in ids[:4]}
+    assert {i: (r.poc_badge, [p["source"] for p in r.pocs]) for i, r in got.items()} == {
+        "CVE-2026-7001": (False, []),
+        "CVE-2026-7002": (True, ["Other"]),
+        "CVE-2026-7003": (True, []),  # the Metasploit event still backs the badge
+        "CVE-2026-7004": (False, []),
+    }
