@@ -24,6 +24,9 @@ DELAY_NO_KEY = 6.0
 DELAY_WITH_KEY = 0.6
 # CVEs we track with no NVD record (they reached us via KEV, news, PoC lists... but were last
 # modified at NVD before our window), fetched one by one per run: ~30 min of requests without a key.
+# Per 120-day window: 400k changed records. Over it the run FAILS and the window is not advanced:
+# truncating would advance it and lose the remaining updates for good.
+MAX_PAGES_PER_WINDOW = 200
 BACKFILL_NO_KEY = 300
 BACKFILL_WITH_KEY = 1000
 
@@ -209,6 +212,11 @@ class NvdCollector(Collector):
                 total = page.get("totalResults", 0)
                 if index >= total or not page.get("vulnerabilities"):
                     break
+                if index >= MAX_PAGES_PER_WINDOW * PAGE_SIZE:
+                    raise RuntimeError(
+                        f"nvd: more than MAX_PAGES_PER_WINDOW={MAX_PAGES_PER_WINDOW} pages "
+                        f"(totalResults={total!r}); window not advanced"
+                    )
             start = chunk_end
         # Not persisted: the task queues a fresh batch each run.
         backfill = self.state.pop("backfill_ids", None) or []

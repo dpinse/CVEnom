@@ -115,10 +115,10 @@ def test_dockerfile_nonroot_and_hashes():
     assert "PYTHONDONTWRITEBYTECODE=1" in text
 
 
-def _lock_requirements():
+def _lock_requirements(lock=LOCK):
     """Return a list of [requirement, *continuation parts] over the lock file."""
     logical, cur = [], None
-    for raw in LOCK.read_text().splitlines():
+    for raw in lock.read_text().splitlines():
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
         if cur is not None and raw.startswith((" ", "\t")):
@@ -141,6 +141,17 @@ def test_lock_every_requirement_hashed():
     assert {"fastapi", "celery", "uvicorn", "sqlalchemy"} <= names
     assert "pytest" not in names
     assert LOCK.read_text().lstrip().startswith("#")
+
+
+def test_dev_lock_hashed_and_holds_runtime_pins():
+    """CI installs requirements-dev.lock with --require-hashes: every pin hashed, the dev
+    extras present, and each runtime pin identical to requirements.lock."""
+    dev = _lock_requirements(LOCK.with_name("requirements-dev.lock"))
+    for parts in dev:
+        assert "==" in parts[0] and any(p.startswith("--hash=sha256:") for p in parts[1:]), parts
+    pins = {p[0].split(";")[0].strip() for p in dev}
+    assert {p[0].split(";")[0].strip() for p in _lock_requirements()} <= pins
+    assert {"pytest", "respx", "fakeredis"} <= {p.split("==")[0].lower() for p in pins}
 
 
 def test_env_example_secrets_blank():

@@ -69,13 +69,15 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: |
-            backend/requirements.lock
-            backend/pyproject.toml
+            backend/requirements-dev.lock
+            backend/build-constraints.lock
       - name: Install dependencies
         run: |
-          python -m pip install --require-hashes -r requirements.lock
-          # runtime deps are already satisfied by the hash-pinned lock; this adds only the dev extras
-          python -m pip install -e ".[dev]"
+          # Everything hash-pinned: runtime + dev extras, then the build backend; the package
+          # itself is installed with no resolution and no isolated (unpinned) build env.
+          python -m pip install --require-hashes -r requirements-dev.lock
+          python -m pip install --require-hashes -r build-constraints.lock
+          python -m pip install --no-deps --no-build-isolation -e .
       - name: pytest
         run: python -m pytest -q
 
