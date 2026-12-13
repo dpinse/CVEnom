@@ -91,6 +91,15 @@ def _retry_after(resp: httpx.Response) -> float | None:
     return min(max(seconds, 0.0), MAX_RETRY_AFTER)
 
 
+def next_batch(session: Any, stmt: Any, column: Any, after: str, limit: int) -> list[str]:
+    """Up to ``limit`` ids from ``stmt`` after the cursor ``after``, in ``column`` order,
+    wrapping to the start: ids that keep failing are retried only after all others had a turn."""
+    ids = list(session.scalars(stmt.where(column > after).order_by(column).limit(limit)))
+    if len(ids) < limit and after:
+        ids += session.scalars(stmt.where(column <= after).order_by(column).limit(limit - len(ids)))
+    return ids
+
+
 class ResponseTooLarge(Exception):
     """Response body exceeded the caller's max_bytes cap (deterministic; never retried)."""
 
