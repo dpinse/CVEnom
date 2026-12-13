@@ -142,7 +142,13 @@ def run_collector(name: str, *, session_factory=session_scope, lock: CollectorLo
                 state["cve_count"] = session.scalar(select(func.count()).select_from(Cve))
             cls.prepare(session, state)
             collector = cls(since=since, state=state)
-            result = asyncio.run(collector.run())
+            try:
+                # Overall deadline: httpx timeouts are per read, so a trickling upstream could
+                # hold the worker forever. cadence < lock TTL (2x cadence), so no run overlaps.
+                result = asyncio.run(asyncio.wait_for(collector.run(), cls.cadence_seconds))
+            except TimeoutError as exc:
+                collector.last_error = exc
+                log.error("collector %s exceeded its %ss deadline", name, cls.cadence_seconds)
             if collector.last_error is not None:
                 log.error("collector %s failed; window not advanced", name)
                 if row in session.new:

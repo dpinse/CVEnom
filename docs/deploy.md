@@ -121,6 +121,61 @@ on the host): give it a fixed `ipv4_address`, trust that `<ip>/32` plus nginx in
 also add that IP to `set_real_ip_from` (and the `$xfp_to_api` map) in `frontend/nginx.conf`.
 Otherwise nginx's `limit_req` sees only the proxy and buckets every visitor together.
 
+**(b2) Cloudflare proxy (orange cloud) -> your own reverse proxy on the host -> `127.0.0.1:8080`.**
+nginx cannot tell your proxy from any other local process: everything on the published port
+arrives as the gateway `172.28.0.1`, and nginx trusts the `X-Forwarded-For` it brings. So the proxy
+must **overwrite** `X-Forwarded-For` with exactly one address, the visitor, and take that address
+from `CF-Connecting-IP` only when the TCP peer is Cloudflare. Two common mistakes:
+
+- *Appending* (`$proxy_add_x_forwarded_for`, or Caddy's default with `trusted_proxies`) puts the
+  Cloudflare edge IP last. The api then sees every visitor as a handful of Cloudflare edges, and
+  they share one login and rate-limit bucket.
+- *Passing a client's header through* lets anyone who reaches the proxy without Cloudflare choose
+  their IP, to dodge per-IP limits or lock another IP out.
+
+nginx on the host:
+
+```nginx
+# https://www.cloudflare.com/ips/ - one line per range, IPv4 and IPv6; refresh when it changes
+set_real_ip_from 173.245.48.0/20;
+# ...
+real_ip_header CF-Connecting-IP;   # $remote_addr = visitor only when the peer is Cloudflare
+
+location / {
+  proxy_pass http://127.0.0.1:8080;
+  proxy_set_header X-Forwarded-For $remote_addr;   # overwrite, never append
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header Host $host;
+  proxy_set_header CF-Connecting-IP "";
+  # WebSocket (/api/ws/live)
+  proxy_http_version 1.1;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection $connection_upgrade;  # map $http_upgrade -> "upgrade" / "close"
+}
+```
+
+Caddy:
+
+```caddy
+{
+  servers {
+    trusted_proxies static 173.245.48.0/20 # ... every Cloudflare range
+    client_ip_headers CF-Connecting-IP
+  }
+}
+example.com {
+  reverse_proxy 127.0.0.1:8080 {
+    header_up X-Forwarded-For {client_ip}   # overwrite, never append
+    header_up -CF-Connecting-IP
+  }
+}
+```
+
+Keep `TRUST_CF_CONNECTING_IP=false` and the default `TRUSTED_PROXY_CIDRS`. Also allow only
+Cloudflare to reach the proxy (firewall to Cloudflare's ranges, or Authenticated Origin Pulls),
+and keep `127.0.0.1:8080` closed to anything else on the host. Check with (d) below: the api log
+must show your own public IP, not a Cloudflare address.
+
 **(c) `127.0.0.1` is wrong for the published-port topology.** The connection arrives from the
 bridge gateway, not loopback. If `FORWARDED_ALLOW_IPS` omitted the gateway or nginx, uvicorn
 would ignore the forwarded headers, and every visitor would collapse into one rate-limit and
@@ -336,13 +391,16 @@ with the same flags; the app is then installed with `--no-build-isolation`. It t
 `backend/` (requires [uv](https://docs.astral.sh/uv/)) after changing `[project] dependencies`:
 
 ```sh
-uv pip compile pyproject.toml --generate-hashes --python-platform linux --python-version 3.14 --no-header -o requirements.lock
+uv pip compile pyproject.toml --no-build --generate-hashes --python-platform linux --python-version 3.14 --no-header -o requirements.lock
+uv pip compile pyproject.toml --extra dev --no-build -c requirements.lock --generate-hashes --python-platform linux --python-version 3.14 --no-header -o requirements-dev.lock
 ```
 
-Then re-add the three-line comment header at the top of the file (it is checked by the tests), run
-the test suite, and rebuild: `docker build -t cvenom-backend backend`.
+`requirements-dev.lock` is what CI installs: the runtime pins plus the `dev` extras, all hashed.
+`--no-build` keeps resolution to wheel metadata, so no package's build code runs while locking.
+Then re-add the three-line comment header at the top of each file (it is checked by the tests),
+run the test suite, and rebuild: `docker build -t cvenom-backend backend`.
 
-Dependabot cannot read these files, so `.github/workflows/python-locks.yml` refreshes both every
+Dependabot cannot read these files, so `.github/workflows/python-locks.yml` refreshes all three every
 Monday with `--upgrade` and opens (or updates) a PR from `deps/python-locks`, with CI dispatched on
 it. It needs "Allow GitHub Actions to create and approve pull requests" under Settings > Actions.
 

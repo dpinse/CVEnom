@@ -104,3 +104,28 @@ def test_find_existing_story_by_url_then_hash(db_session):
     assert find_existing_story(db_session, "https://example.com/a", "other") is story
     assert find_existing_story(db_session, "https://example.com/zz", content_hash("t", "s")) is story
     assert find_existing_story(db_session, "https://example.com/zz", "nope") is None
+
+
+def test_drop_script_blocks_matches_the_old_regex():
+    import random
+    import re
+
+    from cvenom.textutil import _drop_script_blocks
+
+    old = re.compile(r"<(script|style)\b[^>]*>.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
+    parts = ["<script>", "<SCRIPT a=1>", "</script>", "</Script >", "<style>", "</style>",
+             "<scriptx>", "<script", ">", "a", " ", "</script", "<style <script>"]
+    rng = random.Random(7)
+    for _ in range(5000):
+        text = "".join(rng.choice(parts) for _ in range(rng.randint(0, 12)))
+        assert _drop_script_blocks(text) == old.sub(" ", text), text
+
+
+def test_sanitize_text_linear_on_unclosed_script_openers():
+    import time
+
+    from cvenom.textutil import sanitize_text
+
+    started = time.monotonic()
+    sanitize_text("<script>x" * 100_000 + "<style" * 100_000)  # O(n^2) before: minutes
+    assert time.monotonic() - started < 10

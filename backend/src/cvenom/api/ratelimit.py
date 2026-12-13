@@ -8,6 +8,7 @@ fails open with a warning rate-limited to once per 60 s per process.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import logging
 import time
 from typing import Literal
@@ -154,16 +155,37 @@ def rate_limit(
     return dependency
 
 
+def _network(ip: str) -> str:
+    """The /24 (IPv4) or /56 (IPv6) holding ip; the raw value if it does not parse."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    return str(ipaddress.ip_network(f"{addr}/{24 if addr.version == 4 else 56}", strict=False))
+
+
 async def enforce_login_limits(request: Request, email: str) -> None:
     settings = request.app.state.settings
+    ip = client_ip(request)
     normalized = email.strip().lower()
-    digest = hashlib.sha256(normalized.encode("utf-8", errors="replace")).hexdigest()
-    await _check(
-        request, "login", f"login-ip:{client_ip(request)}", settings.rate_login_per_15min_ip, 900
-    )
+    # Keyed on email AND source network: rotating IPs inside one network still hits this
+    # cap, but attempts from other networks can never lock the owner out of their address.
+    digest = hashlib.sha256(
+        f"{normalized}|{_network(ip)}".encode("utf-8", errors="replace")
+    ).hexdigest()
+    await _check(request, "login", f"login-ip:{ip}", settings.rate_login_per_15min_ip, 900)
     await _check(
         request, "login", f"login-email:{digest}", settings.rate_login_per_15min_email, 900
     )
+
+
+async def enforce_password_change_limits(request: Request, user_id: int) -> None:
+    """Guesses at the current password, per IP and per signed-in user. Not the login
+    email bucket: unauthenticated login attempts must not block a password change."""
+    settings = request.app.state.settings
+    limit = settings.rate_login_per_15min_ip
+    await _check(request, "login", f"login-ip:{client_ip(request)}", limit, 900)
+    await _check(request, "login", f"pw-user:{user_id}", limit, 900)
 
 
 # ---------------------------------------------------------------- MFA attempts

@@ -224,6 +224,23 @@ async def test_one_ip_cannot_lock_an_address_out(db_session, redis):
     assert r.status_code == 200
 
 
+async def test_many_networks_cannot_lock_an_address_out(db_session, redis):
+    app = make_app(db_session, redis, rate_login_per_15min_email=3)
+    for i in range(10):  # an attacker spread over many networks
+        async with client(app, (f"10.{i}.0.1", 1)) as c:
+            await c.post("/t/login", json={"email": "admin@x.com"})
+    async with client(app, ("1.2.3.4", 1)) as c:
+        assert (await c.post("/t/login", json={"email": "admin@x.com"})).status_code == 200
+
+
+def test_login_network_buckets():
+    from cvenom.api.ratelimit import _network
+
+    assert _network("9.9.9.200") == "9.9.9.0/24"
+    assert _network("2001:db8:1:2:3::1") == "2001:db8:1::/56"
+    assert _network("testclient") == "testclient"
+
+
 # ------------------------------------------------------------ redis down
 
 
