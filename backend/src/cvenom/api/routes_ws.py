@@ -190,8 +190,8 @@ def _check_token_sync(app, token: str, now: datetime) -> int | None:
     return None if resolved is None else resolved[0].exp
 
 
-async def _authenticate(ws: WebSocket) -> int | None:
-    """Return the token's exp on success, None on any failure."""
+async def _authenticate(ws: WebSocket) -> tuple[int, str] | None:
+    """Return (the token's exp, the token) on success, None on any failure."""
     try:
         msg = await asyncio.wait_for(ws.receive(), timeout=WS_AUTH_TIMEOUT_S)
     except (asyncio.TimeoutError, WebSocketDisconnect, RuntimeError):
@@ -205,7 +205,8 @@ async def _authenticate(ws: WebSocket) -> int | None:
         return None
     if not isinstance(data, dict) or data.get("type") != "auth" or not isinstance(data.get("token"), str):
         return None
-    return await run_in_threadpool(_check_token_sync, ws.app, data["token"], datetime.now(timezone.utc))
+    exp = await run_in_threadpool(_check_token_sync, ws.app, data["token"], datetime.now(timezone.utc))
+    return None if exp is None else (exp, data["token"])
 
 
 async def _heartbeat(redis, key: str, member: str) -> None:
@@ -243,8 +244,14 @@ async def _drain(ws: WebSocket) -> None:
             return
 
 
-async def _sleep_until_exp(exp: int) -> None:
-    await asyncio.sleep(_seconds_until(exp))
+async def _watch_session(app, token: str, exp: int) -> None:
+    """Return at token expiry, or sooner (within WS_PING_S) once the session is revoked
+    or the user deactivated: the socket is then closed with 4401."""
+    while (remaining := _seconds_until(exp)) > WS_PING_S:
+        await asyncio.sleep(WS_PING_S)
+        if await run_in_threadpool(_check_token_sync, app, token, datetime.now(timezone.utc)) is None:
+            return
+    await asyncio.sleep(remaining)
 
 
 _DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443}
@@ -315,10 +322,10 @@ async def live(ws: WebSocket) -> None:
 
         if ws.application_state == WebSocketState.CONNECTING:
             await ws.accept()
-        exp: int | None = None
+        auth: tuple[int, str] | None = None
         if not settings.public_read:
-            exp = await _authenticate(ws)
-            if exp is None:
+            auth = await _authenticate(ws)
+            if auth is None:
                 await _safe_close(ws, 4401)
                 return
 
@@ -340,8 +347,9 @@ async def live(ws: WebSocket) -> None:
         async with anyio.create_task_group() as tg:
             tg.start_soon(partial(run, _relay, ws, queue, redis, key, member))
             tg.start_soon(partial(run, _drain, ws))
-            if exp is not None:
-                tg.start_soon(partial(run, _sleep_until_exp, exp, code=4401))
+            if auth is not None:
+                exp, token = auth
+                tg.start_soon(partial(run, _watch_session, app, token, exp, code=4401))
         await _safe_close(ws, outcome["code"])
     finally:
         with anyio.CancelScope(shield=True):

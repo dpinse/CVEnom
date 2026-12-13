@@ -23,7 +23,7 @@ from cvenom.auth.users import (
 from cvenom.models import Invite, User, UserSession
 
 from .deps import SessionDep, require_admin, require_user
-from .ratelimit import enforce_login_limits, rate_limit
+from .ratelimit import enforce_password_change_limits, rate_limit
 
 # Router-level limiter dependencies run before each endpoint's own auth dependency.
 router = APIRouter(prefix="/api/auth", dependencies=[Depends(rate_limit("api"))])
@@ -179,7 +179,7 @@ async def change_password(
     user: User = Depends(require_user),
     session: Session = SessionDep,
 ) -> Response:
-    await enforce_login_limits(request, user.email)  # before any argon2 work
+    await enforce_password_change_limits(request, user.id)  # before any argon2 work
     await run_in_threadpool(
         _change_password_sync, session, user, request.state.claims.sid, body
     )

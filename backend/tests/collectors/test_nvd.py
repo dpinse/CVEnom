@@ -103,6 +103,17 @@ async def test_fetch_paginates_and_sleeps(page, settings, fast_sleep, monkeypatc
 
 
 @respx.mock
+async def test_fetch_fails_past_max_pages_per_window(page, settings, monkeypatch):
+    monkeypatch.setattr(nvd, "PAGE_SIZE", 2)
+    monkeypatch.setattr(nvd, "MAX_PAGES_PER_WINDOW", 3)
+    route = respx.get(NVD_URL).respond(json={**page, "totalResults": 10**9})
+    collector = NvdCollector(since=datetime.now(UTC) - timedelta(days=1))
+    assert (await collector.run()).cves == []
+    assert "MAX_PAGES_PER_WINDOW" in str(collector.last_error)
+    assert route.call_count == 3
+
+
+@respx.mock
 async def test_fetch_sleep_shorter_with_key(page, settings, fast_sleep, monkeypatch):
     monkeypatch.setattr(nvd, "PAGE_SIZE", 2)
     settings.nvd_api_key = SecretStr("k")
