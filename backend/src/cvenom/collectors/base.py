@@ -43,11 +43,18 @@ class CollectorResult:
     indicators: list[NormalizedIndicator] = field(default_factory=list)
     # None = this collector does not manage actors; a list is the full current catalog.
     actors: list[NormalizedActor] | None = None
+    # source -> CVE ids that source no longer lists: its PoC links go, and the badge with them
+    # when no other PoC evidence remains.
+    pocs_gone: dict[str, list[str]] = field(default_factory=dict)
 
 
 class Collector(ABC):
     name: str
     cadence_seconds: int
+
+    @classmethod
+    def prepare(cls, session: Any, state: dict) -> None:
+        """Add database-derived inputs to ``state`` before a run; the task calls it. Default: none."""
 
     def __init__(self, since: datetime | None = None, state: dict | None = None) -> None:
         self.since = since

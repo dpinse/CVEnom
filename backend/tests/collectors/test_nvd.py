@@ -252,6 +252,28 @@ def test_nvd_malformed_detail_shapes_keep_record(settings, cve_extra):
     assert res.cves[0].cwes is None and res.cves[0].references is None
 
 
+@pytest.mark.parametrize(
+    ("refs", "expected"),
+    [
+        ([{"url": "https://msrc.example/a", "tags": ["Patch", "Vendor Advisory"]}], True),
+        ([{"url": "https://x.example/a", "tags": ["Third Party Advisory"]}], None),  # no tag != no patch
+        ([{"url": "https://x.example/a"}], None),
+        (None, None),
+    ],
+)
+def test_nvd_patch_tag_sets_patch_available(settings, refs, expected):
+    cve = {"id": "CVE-2026-2005", **({"references": refs} if refs is not None else {})}
+    res = NvdCollector().normalize([{"vulnerabilities": [{"cve": cve}]}])
+    assert res.cves[0].patch_available is expected
+
+
+def test_nvd_fixed_version_sets_patch_available(page, settings):
+    res = NvdCollector().normalize([page])
+    # CVE-2026-1001 has a vulnerable CPE match ending before 22.7R2.6 (a fixed version).
+    assert next(c for c in res.cves if c.cve_id == "CVE-2026-1001").patch_available is True
+    assert next(c for c in res.cves if c.cve_id == "CVE-2026-1002").patch_available is None  # no fixed version
+
+
 def test_nvd_cpe_versions(page, settings):
     res = NvdCollector().normalize([page])
     a = next(c for c in res.cves if c.cve_id == "CVE-2026-1001")
@@ -279,3 +301,43 @@ def test_parse_cpe_escapes():
 @pytest.mark.parametrize("bad", ["", "nope", "cpe:2.2:a:x:y", "cpe:2.3:a:x", "cpe:2.3:a:x::1", None, 5])
 def test_parse_cpe_rejects_garbage(bad):
     assert nvd.parse_cpe(bad) is None
+
+
+def _track(db, *ids, nvd_data=False):
+    from cvenom.models import Cve
+    for i in ids:
+        db.add(Cve(cve_id=i, kev=False, poc_badge=False, affected=[], summary="",
+                   last_modified=datetime(2026, 1, 1, tzinfo=UTC) if nvd_data else None))
+    db.flush()
+
+
+def test_prepare_queues_cves_without_nvd_data_after_the_cursor_and_wraps(db_session, settings, monkeypatch):
+    monkeypatch.setattr(nvd, "BACKFILL_NO_KEY", 2)
+    _track(db_session, "CVE-2026-0001", "CVE-2026-0002", "CVE-2026-0003")
+    _track(db_session, "CVE-2026-0004", nvd_data=True)  # has NVD data: never queued
+    state: dict = {}
+    NvdCollector.prepare(db_session, state)
+    assert state["backfill_ids"] == ["CVE-2026-0001", "CVE-2026-0002"]
+    state = {"backfill_after": "CVE-2026-0002"}
+    NvdCollector.prepare(db_session, state)
+    assert state["backfill_ids"] == ["CVE-2026-0003", "CVE-2026-0001"]  # wrapped to the start
+
+
+@respx.mock
+async def test_fetch_backfills_by_id_and_a_failure_only_stops_the_backfill(page, settings, fast_sleep):
+    empty = {**page, "totalResults": 0, "vulnerabilities": []}
+    one = {**page, "totalResults": 1, "vulnerabilities": page["vulnerabilities"][:1]}
+
+    def respond(request):
+        cve_id = request.url.params.get("cveId")
+        if cve_id is None:
+            return httpx.Response(200, json=empty)
+        return httpx.Response(400) if cve_id == "CVE-2026-0003" else httpx.Response(200, json=one)
+
+    respx.get(NVD_URL).mock(side_effect=respond)
+    c = NvdCollector(state={"backfill_ids": ["CVE-2026-0001", "CVE-2026-0002", "CVE-2026-0003", "CVE-2026-0004"]})
+    res = await c.run()
+    assert c.last_error is None  # the window run still succeeds
+    assert len(res.cves) == 2  # two backfilled records ingested
+    assert c.state["backfill_after"] == "CVE-2026-0002"  # resume at the one that failed
+    assert "backfill_ids" not in c.state  # never persisted

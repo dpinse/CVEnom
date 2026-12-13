@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { CvssVector } from "../components/threat/CvssVector";
 import { EvidenceLadder } from "../components/threat/EvidenceLadder";
 import { Metrics } from "../components/threat/Metrics";
+import { Exploits } from "../components/threat/Exploits";
 import { References } from "../components/threat/References";
 import { StatusLine } from "../components/threat/StatusLine";
 import { ThreatAside, SEEN_RANGE } from "../components/threat/ThreatAside";
@@ -67,6 +68,7 @@ function ThreatBody({ d }: { d: CveDetail }) {
           </section>
           {d.cvss_vector ? <CvssVector vector={d.cvss_vector} /> : null}
           {cwes.length > 0 ? <Weakness cwes={cwes} /> : null}
+          {(d.pocs ?? []).length > 0 ? <Exploits cveId={d.cve_id} pocs={d.pocs} /> : null}
           {(d.references ?? []).length > 0 ? <References refs={d.references} /> : null}
         </div>
         <ThreatAside d={d} />
