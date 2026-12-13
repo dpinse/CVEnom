@@ -187,6 +187,7 @@ def test_story_url_normal_urls_still_pass():
     "http://onion/", "http://abc.onion../", "http://x%2Eonion/", "http://x%2eONION/",
     "http://x\u3002onion/", "http://x\uff0eonion/", "http://x\uff61onion/",
     "http://x.\uff4f\uff4e\uff49\uff4f\uff4e/",  # fullwidth letters (NFKC)
+    "https://leak.onion\\x/", "https://leak.onion&#92;x/",  # browsers read "\\" as "/"
 ])
 def test_validate_http_url_rejects_onion(url):
     from cvenom.schemas import validate_http_url
