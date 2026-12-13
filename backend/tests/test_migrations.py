@@ -545,3 +545,20 @@ def test_migration_0013_patch_from_fixed_versions(scratch_url):
     assert got == {"CVE-2026-0001": True, "CVE-2026-0002": None, "CVE-2026-0003": None, "CVE-2026-0004": None}
     command.downgrade(cfg, "0012")
     eng.dispose()
+
+
+def test_migration_0014_drops_epss_crossed_events_only(scratch_url):
+    cfg = _cfg()
+    command.upgrade(cfg, "0013")
+    eng = create_engine(scratch_url)
+    with eng.begin() as c:
+        c.execute(text("insert into cve (cve_id, kev, poc_badge, affected, summary) "
+                       "values ('CVE-2021-44228', true, true, '[]', '')"))
+        c.execute(text("insert into cve_event (cve_id, kind, occurred_at, source, detail) values "
+                       "('CVE-2021-44228', 'epss_crossed', '2026-12-11', 'FIRST EPSS', '{}'),"
+                       "('CVE-2021-44228', 'kev_added', '2021-12-10', 'CISA KEV', '{}')"))
+    command.upgrade(cfg, "0014")
+    with eng.connect() as c:
+        assert [r[0] for r in c.execute(text("select kind from cve_event"))] == ["kev_added"]
+    command.downgrade(cfg, "0013")
+    eng.dispose()
