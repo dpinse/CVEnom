@@ -354,6 +354,7 @@ def ingest(session: Session, result: CollectorResult, *, enrich_only: bool = Fal
     stories (so nothing can stub-create CVEs).
     """
     events = _drop_known_kev_events(session, result.events)
+    epss_before: dict[str, float | None] = {}  # only the enrich path (EPSS) carries percentiles
 
     if enrich_only:
         # Prefetch the existing rows in chunks: unknown ids are skipped without a
@@ -361,6 +362,8 @@ def ingest(session: Session, result: CollectorResult, *, enrich_only: bool = Fal
         # the rows strongly referenced). No insert can happen on this path, so no
         # SAVEPOINT/retry is needed.
         existing = {r.cve_id: r for r in _in_chunks(session, Cve, (c.cve_id for c in result.cves))}
+        # Read before the upsert overwrites it: "EPSS crossed" needs the previous percentile.
+        epss_before = {cve_id: r.epss_percentile for cve_id, r in existing.items()}
         upserted = [c for c in result.cves if c.cve_id in existing]
         for cve in upserted:
             upsert_cve(session, _sanitized(cve))
@@ -379,7 +382,8 @@ def ingest(session: Session, result: CollectorResult, *, enrich_only: bool = Fal
         _withdraw_pocs(session, source, gone)
 
     cve_events = derived_events(
-        upserted, collector=collector, now=datetime.now(timezone.utc), cfg=get_settings()
+        upserted, collector=collector, now=datetime.now(timezone.utc), cfg=get_settings(),
+        epss_before=epss_before,
     ) + list(result.cve_events)
     if cve_events:
         insert_cve_events(session, cve_events)

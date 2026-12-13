@@ -587,10 +587,12 @@ def test_ingest_passes_collector_label(db_session):
 
 
 def test_enrich_only_events_only_for_known_cves(db_session):
-    _insert_cve(db_session, "CVE-2026-8803")
+    _insert_cve(db_session, "CVE-2026-8803", epss_percentile=0.5)
+    _insert_cve(db_session, "CVE-2026-8806")  # tracked, but EPSS never seen: no crossing observed
     ingest(db_session, CollectorResult(cves=[
         NormalizedCve(cve_id="CVE-2026-8803", epss=0.9, epss_percentile=0.99),
         NormalizedCve(cve_id="CVE-2026-8804", epss=0.9, epss_percentile=0.99),
+        NormalizedCve(cve_id="CVE-2026-8806", epss=0.9, epss_percentile=0.99),
     ]), enrich_only=True, collector="epss")
     assert [r.cve_id for r in _events(db_session, "epss_crossed")] == ["CVE-2026-8803"]
 

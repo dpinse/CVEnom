@@ -39,7 +39,7 @@ def test_derived_events_cover_each_signal():
         references=[CveReference(
             url="https://github.com/ProjectDiscovery/nuclei-templates/blob/main/http/cves/x.yaml")],
     )
-    evs = derived_events([cve], collector="nvd", now=NOW, cfg=CFG)
+    evs = derived_events([cve], collector="nvd", now=NOW, cfg=CFG, epss_before={"CVE-2026-7001": 0.5})
     assert {(e.kind, e.source) for e in evs} == {
         ("published", "NVD"), ("kev_added", "CISA KEV"), ("epss_crossed", "FIRST EPSS"),
         ("detection", "Nuclei templates"),
@@ -61,6 +61,19 @@ def test_published_label_names_the_collector_and_nvd_modified_only_for_nvd():
 def test_epss_below_threshold_no_event():
     cve = NormalizedCve(cve_id="CVE-2026-7003", epss_percentile=0.5)
     assert derived_events([cve], collector="epss", now=NOW, cfg=CFG) == []
+
+
+@pytest.mark.parametrize(("before", "now_pct", "crossed"), [
+    (0.90, 0.96, True),    # observed crossing
+    (None, 0.99, False),   # first sighting already above (Log4Shell): when it crossed is unknown
+    (0.97, 0.99, False),   # was already above
+    (0.90, 0.94, False),   # still below
+    (0.94, 0.95, True),    # threshold itself counts
+])
+def test_epss_crossed_only_when_observed(before, now_pct, crossed):
+    cve = NormalizedCve(cve_id="CVE-2026-7004", epss_percentile=now_pct)
+    evs = derived_events([cve], collector="epss", now=NOW, cfg=CFG, epss_before={"CVE-2026-7004": before})
+    assert [e.kind for e in evs] == (["epss_crossed"] if crossed else [])
 
 
 @pytest.mark.parametrize("url,expected", [
