@@ -147,6 +147,9 @@ MAX_REF_TAG_LEN = 64
 MAX_CVSS_VECTOR_LEN = 255
 MAX_AFFECTED_VERSIONS = 50
 MAX_AFFECTED_FIELD_LEN = 128
+MAX_POCS_PER_SOURCE = 10
+MAX_POCS = 40  # bound on the stored list across all sources
+MAX_POC_SOURCE_LEN = 64
 
 
 class CveReference(BaseModel):
@@ -165,6 +168,16 @@ class CveReference(BaseModel):
         if not isinstance(value, (list, tuple)):
             return []
         return [t for t in value if isinstance(t, str) and len(t) <= MAX_REF_TAG_LEN][:MAX_REF_TAGS]
+
+
+class PocLink(BaseModel):
+    url: str
+    source: str = Field(min_length=1, max_length=MAX_POC_SOURCE_LEN)
+
+    @field_validator("url", mode="before")
+    @classmethod
+    def _validate_url(cls, value: object) -> str:
+        return validate_http_url(value)
 
 
 class AffectedVersion(BaseModel):
@@ -209,6 +222,8 @@ class NormalizedCve(BaseModel):
     references: list[CveReference] | None = None
     last_modified: datetime | None = None
     affected_versions: list[AffectedVersion] | None = None
+    # Public PoC/exploit links. None = "not provided"; a list replaces only its own sources' links.
+    pocs: list[PocLink] | None = None
 
     @field_validator("cvss_vector", mode="before")
     @classmethod
@@ -264,6 +279,24 @@ class NormalizedCve(BaseModel):
                 kept.append(AffectedVersion.model_validate(item))
             except ValidationError:
                 continue
+        return kept
+
+    @field_validator("pocs", mode="before")
+    @classmethod
+    def _filter_pocs(cls, value: object) -> list[PocLink] | None:
+        """Drop invalid entries, keep at most 10 per source; never fails the record."""
+        if not isinstance(value, (list, tuple)):
+            return None
+        kept: list[PocLink] = []
+        per_source: dict[str, int] = {}
+        for item in value:
+            try:
+                poc = PocLink.model_validate(item)
+            except ValidationError:
+                continue
+            if per_source.get(poc.source, 0) < MAX_POCS_PER_SOURCE:
+                per_source[poc.source] = per_source.get(poc.source, 0) + 1
+                kept.append(poc)
         return kept
 
     @field_validator("last_modified")

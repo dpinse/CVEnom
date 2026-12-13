@@ -19,11 +19,12 @@ from cvenom.db import upsert_cve
 from cvenom.extract import extract_cve_ids, link_story
 from cvenom.ingestutil import _DETAILS_MAX_DEPTH, _ID_CHUNK, _in_chunks, _sanitize_details
 from cvenom.actors import ActorMatcher, link_actors, load_matcher, relink_recent_stories
-from cvenom.models import AlertEvent, Cve, GeoEvent, Indicator, Story, StoryCveLink, ThreatActor
+from cvenom.models import AlertEvent, Cve, CveEvent, GeoEvent, Indicator, Story, StoryCveLink, ThreatActor
 from cvenom.schemas import (
     CVE_ID_RE,
     MAX_AFFECTED_FIELD_LEN,
     MAX_CVSS_VECTOR_LEN,
+    MAX_POC_SOURCE_LEN,
     AffectedVersion,
     CveReference,
     NormalizedActor,
@@ -32,6 +33,7 @@ from cvenom.schemas import (
     NormalizedGeoEvent,
     NormalizedIndicator,
     NormalizedStory,
+    PocLink,
 )
 from cvenom.ranges import DEFAULT_RANGE, RangeKey, range_start, range_start_date, utc
 from cvenom.scoring import CveView, Lane, heat_rank, lanes_for_cve, loud_key, priority_key
@@ -148,6 +150,38 @@ def _sanitized_references(refs: list[CveReference] | None) -> list[CveReference]
     return out
 
 
+def _sanitized_pocs(pocs: list[PocLink] | None) -> list[PocLink] | None:
+    if pocs is None:
+        return None
+    out = []
+    for poc in pocs:
+        url, source = sanitize_text(poc.url), sanitize_text(poc.source)
+        # Entity-escaping can grow the source past its bound: drop the link rather than truncate it.
+        if url and source and len(source) <= MAX_POC_SOURCE_LEN:
+            # model_construct: validated at the boundary; now entity-escaped text (see references).
+            out.append(PocLink.model_construct(url=url, source=source))
+    return out
+
+
+def _withdraw_pocs(session: Session, source: str, ids: list[str]) -> None:
+    """Drop ``source``'s PoC links from these CVEs; clear the badge where no PoC evidence is left.
+
+    Evidence is a stored link from another source or any poc_published event (Metasploit,
+    Exploit-DB, ... record theirs as events). This is the only path that turns poc_badge off.
+    """
+    rows = _in_chunks(session, Cve, ids)
+    with_events: set[str] = set()
+    for i in range(0, len(ids), _ID_CHUNK):
+        with_events.update(session.scalars(select(CveEvent.cve_id).where(
+            CveEvent.cve_id.in_(ids[i : i + _ID_CHUNK]), CveEvent.kind == "poc_published")))
+    for row in rows:
+        kept = [p for p in row.pocs or [] if not (isinstance(p, dict) and p.get("source") == source)]
+        if kept != (row.pocs or []):
+            row.pocs = kept
+        if row.poc_badge and not kept and row.cve_id not in with_events:
+            row.poc_badge = False
+
+
 def _sanitized_vector(value: str | None) -> str | None:
     # Entity-escaping can grow the text past the String(255) column: drop it instead.
     clean = _sanitize_opt(value)
@@ -178,6 +212,7 @@ def _sanitized(cve: NormalizedCve) -> NormalizedCve:
         "cwes": None if cve.cwes is None else [clean for c in cve.cwes if (clean := sanitize_text(c))],
         "references": _sanitized_references(cve.references),
         "affected_versions": _sanitized_versions(cve.affected_versions),
+        "pocs": _sanitized_pocs(cve.pocs),
     })
 
 
@@ -340,6 +375,8 @@ def ingest(session: Session, result: CollectorResult, *, enrich_only: bool = Fal
             matcher = load_matcher(session)
             for story in result.stories:
                 _retry_unique(session, lambda story=story: _ingest_story(session, story, matcher))
+    for source, gone in result.pocs_gone.items():
+        _withdraw_pocs(session, source, gone)
 
     cve_events = derived_events(
         upserted, collector=collector, now=datetime.now(timezone.utc), cfg=get_settings()

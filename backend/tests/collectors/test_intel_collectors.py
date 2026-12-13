@@ -215,12 +215,22 @@ def test_poc_github_baselines_then_emits_new(monkeypatch):
     r1 = first.normalize(README.encode())
     assert [c.cve_id for c in r1.cves] == ["CVE-2026-0006"] and r1.cves[0].poc_badge
     assert r1.cve_events == []  # first run: silent baseline
+    # ...but the links are stored even then: the baseline must not leave a badge with no PoCs.
+    assert [(p.url, p.source) for p in r1.cves[0].pocs] == [
+        ("https://github.com/a/CVE-2026-0006-poc", "PoC-in-GitHub"),
+        ("https://github.com/b/other", "PoC-in-GitHub"),
+    ]
     more = README + "### CVE-2026-1111 (x)\n- [c/p](https://github.com/c/p)\n"
     second = PocInGithubCollector(state=first.state)
     r2 = second.normalize(more.encode())
     [e] = r2.cve_events
     assert (e.cve_id, e.kind, e.detail["url"]) == ("CVE-2026-1111", "poc_published", "https://github.com/c/p")
     assert set(second.state["seen"]) == {"CVE-2026-0006", "CVE-2026-1111"}
+    assert r1.pocs_gone == {}  # the baseline run has no earlier list to compare with
+    # A third list without CVE-2026-0006: reported as gone for this source.
+    third = PocInGithubCollector(state=second.state)
+    r3 = third.normalize(("### CVE-2026-1111 (x)\n- [c/p](https://github.com/c/p)\n").encode())
+    assert r3.pocs_gone == {"PoC-in-GitHub": ["CVE-2026-0006"]}
 
 
 def test_poc_github_refuses_truncated_readme():
