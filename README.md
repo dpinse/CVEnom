@@ -65,7 +65,7 @@ cp .env.example .env
 # Fill in POSTGRES_PASSWORD, APP_DB_PASSWORD and REDIS_PASSWORD (openssl rand -hex 24),
 # SECRETS_KEY (openssl rand -base64 32), and any API keys you have.
 
-docker compose --env-file ./.env -f deploy/docker-compose.prod.yml up -d --build
+docker compose --env-file ./.env -f deploy/docker-compose.prod.yml up -d
 
 # Create the first admin. The password comes from your shell, never from .env.
 export ADMIN_PASSWORD='a-long-passphrase'

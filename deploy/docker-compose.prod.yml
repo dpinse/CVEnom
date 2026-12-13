@@ -5,10 +5,10 @@
 # Secrets come from ../.env (copy .env.example). The app containers receive the whole
 # file via env_file, so the infrastructure passwords are blanked in `environment`
 # below: the app only needs them inside DATABASE_URL / REDIS_URL.
+# Images are the published GHCR releases; set CVENOM_VERSION in .env to upgrade (both images
+# share one tag). To build locally instead, see docs/deploy.md ("Run a local build").
 x-app: &app
-  build:
-    context: ../backend
-  image: cvenom-backend:latest
+  image: ghcr.io/dpinse/cvenom-backend:${CVENOM_VERSION:-2026.12.2}
   env_file: ../.env
   environment:
     DATABASE_URL: postgresql+psycopg://cvenom_app:${APP_DB_PASSWORD:?}@postgres:5432/cvenom
@@ -144,9 +144,7 @@ services:
       retries: 10
 
   frontend:
-    build:
-      context: ../frontend
-    image: cvenom-frontend:latest
+    image: ghcr.io/dpinse/cvenom-frontend:${CVENOM_VERSION:-2026.12.2}
     restart: unless-stopped
     # Unprivileged nginx (uid 101): static SPA, strict CSP, same-origin proxy for /api and the
     # WebSocket. The only published port; loopback only, for cloudflared / a host proxy.
