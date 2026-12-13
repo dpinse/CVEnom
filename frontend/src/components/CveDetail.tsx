@@ -166,7 +166,7 @@ export function CveDetailBody({ d }: { d: CveDetail }) {
   ).filter(([, v]) => v !== "");
   const affected = d.affected ?? [];
   const cwes = (d.cwes ?? []).filter((c) => typeof c === "string");
-  const refs = d.references ?? [];
+  const refs = [...(d.references ?? []), ...(d.pocs ?? []).map((p) => ({ url: p.url, tags: ["Exploit"] }))];
   const stories = [...(d.stories ?? [])].sort(
     (a, b) => (Date.parse(b.published) || 0) - (Date.parse(a.published) || 0),
   );

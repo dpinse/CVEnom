@@ -73,6 +73,13 @@ class PocInGithubCollector(Collector):
         self.state["seen"] = sorted(seen | set(repos))
         if self._etag:
             self.state["etag"] = self._etag
+        # pocs: NormalizedCve keeps the first 10 valid links per source and drops invalid ones.
         return CollectorResult(
-            cves=[NormalizedCve(cve_id=cve, poc_badge=True) for cve in repos], cve_events=events
+            cves=[
+                NormalizedCve(cve_id=cve, poc_badge=True, pocs=[{"url": u, "source": SOURCE} for u in urls])
+                for cve, urls in repos.items()
+            ],
+            cve_events=events,
+            # Listed before, gone now: the repos were removed upstream (often fake "PoCs" taken down).
+            pocs_gone={SOURCE: sorted(seen - set(repos))} if baselined else {},
         )

@@ -9,7 +9,10 @@ from typing import Any
 
 from cvenom.collectors import base
 from cvenom.collectors.base import Collector, CollectorResult, http_get_json, register
+from sqlalchemy import select
+
 from cvenom.config import get_settings
+from cvenom.models import Cve
 from cvenom.schemas import NormalizedCve
 
 log = logging.getLogger(__name__)
@@ -19,6 +22,10 @@ PAGE_SIZE = 2000
 MAX_WINDOW = timedelta(days=120)  # NVD rejects wider date ranges
 DELAY_NO_KEY = 6.0
 DELAY_WITH_KEY = 0.6
+# CVEs we track with no NVD record (they reached us via KEV, news, PoC lists... but were last
+# modified at NVD before our window), fetched one by one per run: ~30 min of requests without a key.
+BACKFILL_NO_KEY = 300
+BACKFILL_WITH_KEY = 1000
 
 
 async def _sleep(delay: float) -> None:
@@ -78,6 +85,11 @@ def _refs(references: object) -> list[dict[str, Any]] | None:
         if isinstance(r, dict)
     ]
     return out or None
+
+
+def _has_patch_tag(ref: dict[str, Any]) -> bool:
+    tags = ref.get("tags")
+    return isinstance(tags, list) and "Patch" in tags
 
 
 _CPE_SPLIT = re.compile(r"(?<!\\):")
@@ -145,6 +157,25 @@ class NvdCollector(Collector):
     name = "nvd"
     cadence_seconds = 7200
 
+    @classmethod
+    def prepare(cls, session, state: dict) -> None:
+        """Queue the next tracked CVEs that have no NVD data (only NVD sets last_modified).
+
+        A cursor walks them in id order and wraps, so ids NVD does not know (yet) are only
+        retried once every other missing id has had its turn.
+        """
+        limit = BACKFILL_WITH_KEY if get_settings().nvd_api_key else BACKFILL_NO_KEY
+        after = state.get("backfill_after") if isinstance(state.get("backfill_after"), str) else ""
+
+        def ids(*cond) -> list[str]:
+            q = select(Cve.cve_id).where(Cve.last_modified.is_(None), *cond).order_by(Cve.cve_id)
+            return list(session.scalars(q.limit(limit)))
+
+        queued = ids(Cve.cve_id > after)
+        if len(queued) < limit and after:
+            queued += [i for i in ids(Cve.cve_id <= after) if i not in queued][: limit - len(queued)]
+        state["backfill_ids"] = queued
+
     async def fetch(self, since: datetime | None = None) -> list[dict]:
         settings = get_settings()
         end = datetime.now(UTC)
@@ -186,6 +217,16 @@ class NvdCollector(Collector):
                 if index >= total or not page.get("vulnerabilities"):
                     break
             start = chunk_end
+        # Not persisted: the task queues a fresh batch each run.
+        backfill = self.state.pop("backfill_ids", None) or []
+        for cve_id in backfill:
+            await _sleep(delay)
+            try:
+                pages.append(await http_get_json(NVD_URL, headers=headers, params={"cveId": cve_id}))
+            except Exception as exc:  # the backfill never fails the window run: resume here next time
+                log.warning("nvd: backfill stopped at %s: %s", cve_id, type(exc).__name__)
+                break
+            self.state["backfill_after"] = cve_id
         return pages
 
     def normalize(self, raw: list[dict]) -> CollectorResult:
@@ -205,6 +246,12 @@ class NvdCollector(Collector):
                         continue
                     m = _metric(cve.get("metrics") or {})
                     score = m.get("baseScore") if m else None
+                    refs = _refs(cve.get("references"))
+                    versions = _cpe_versions(cve.get("configurations"))
+                    # A fix exists when NVD tags a reference "Patch" or names a fixed version
+                    # (versionEndExcluding), as OSV's "fixed" event does. Neither missing is proof
+                    # there is none, so NVD only ever says True (upsert keeps it sticky).
+                    patched = any(_has_patch_tag(r) for r in refs or []) or any(v["fixed"] for v in versions or [])
                     cves.append(
                         NormalizedCve(
                             cve_id=cve_id,
@@ -214,9 +261,10 @@ class NvdCollector(Collector):
                             cvss_vector=m.get("vectorString") if m else None,
                             cvss_severity=m.get("baseSeverity") if m else None,
                             cwes=_cwes(cve.get("weaknesses")),
-                            references=_refs(cve.get("references")),
+                            references=refs,
+                            patch_available=True if patched else None,
                             summary=_summary(cve.get("descriptions") or []),
-                            affected_versions=_cpe_versions(cve.get("configurations")),
+                            affected_versions=versions,
                         )
                     )
                 except Exception:

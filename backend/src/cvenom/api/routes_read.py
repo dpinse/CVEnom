@@ -59,6 +59,7 @@ from .schemas_api import (
     GeoTop,
     LanesOut,
     LoudStory,
+    PocOut,
     RelatedCve,
     StoryDetailOut,
     StoryListOut,
@@ -440,16 +441,20 @@ def cve_detail(
         for r in (c.references or [])
         if isinstance(r, dict) and isinstance(r.get("url"), str)
     ]
-    seen_urls = {r.url for r in references}
-    for ev in events:
-        url = (ev.detail or {}).get("url") if ev.kind == "poc_published" else None
+    # Public exploits: stored links (PoC-in-GitHub) then poc_published event links (Metasploit,
+    # Exploit-DB, ...), each validated again on the way out and listed once.
+    pocs: list[PocOut] = []
+    poc_urls: set[str] = set()
+    candidates = [(p.get("url"), p.get("source")) for p in (c.pocs or []) if isinstance(p, dict)]
+    candidates += [((ev.detail or {}).get("url"), ev.source) for ev in events if ev.kind == "poc_published"]
+    for url, source in candidates:
         try:
             url = validate_http_url(url)
         except ValueError:
             continue
-        if url not in seen_urls:
-            seen_urls.add(url)
-            references.append(CveReferenceOut(url=url, tags=["Exploit"]))
+        if isinstance(source, str) and source and url not in poc_urls:
+            poc_urls.add(url)
+            pocs.append(PocOut(url=url, source=source))
     return {
         **_item(c, counts.get(cve_id, 0), seen.get(cve_id)),
         "epss": c.epss,
@@ -463,6 +468,7 @@ def cve_detail(
         "cvss_severity": c.cvss_severity,
         "cwes": [w for w in (c.cwes or []) if isinstance(w, str)],
         "references": references,
+        "pocs": pocs,
         "last_modified": c.last_modified,
         "stories": [StoryRef(**r._asdict()) for r in stories],
         "geo_events": [GeoEventOut(**r._asdict()) for r in geo],

@@ -230,7 +230,7 @@ def test_kev_alerted_at_migration_backfill_and_model(scratch_url):
     assert rows == {"CVE-2026-0001": True, "CVE-2026-0002": False}  # only kev_added backfills
     assert tuple(col) == ("timestamp with time zone", "YES", None)
     # At 0005 the cve table is the head model minus the columns later revisions add.
-    assert cols == {c.name for c in Cve.__table__.columns} - CVE_0006_COLS - {"affected_versions"}
+    assert cols == {c.name for c in Cve.__table__.columns} - CVE_0006_COLS - {"affected_versions", "pocs"}
     command.downgrade(cfg, "0004")
     with eng.connect() as c:
         cols = {r[0] for r in c.execute(text(
@@ -329,7 +329,7 @@ def test_migration_0006_cleanup(scratch_url):
         "https://example.com/x.onion": False, "https://x.onionz.example/": False,
     }
     # Schema matches the models (names, nullability, server defaults, types).
-    assert set(cve_cols) == {col.name for col in Cve.__table__.columns} - {"affected_versions"}  # added in 0008
+    assert set(cve_cols) == {col.name for col in Cve.__table__.columns} - {"affected_versions", "pocs"}  # added in 0008 / 0012
     assert set(story_cols) == {col.name for col in Story.__table__.columns}
     for table, cols in ((Cve.__table__, cve_cols), (Story.__table__, story_cols)):
         for col in table.columns:
@@ -468,4 +468,80 @@ def test_migration_0009_kev_added_partial_index_round_trips(scratch_url):
     with eng.connect() as c:
         assert c.execute(text(q)).first() is None
     command.upgrade(cfg, "0009")
+    eng.dispose()
+
+
+def test_migration_0011_patch_from_nvd_refs(scratch_url):
+    cfg = _cfg()
+    command.upgrade(cfg, "0010")
+    eng = create_engine(scratch_url)
+    rows = {
+        # id: (patch_available before, references)
+        "CVE-2026-0001": ("null", '[{"url": "https://v/a", "tags": ["Patch", "Vendor Advisory"]}]'),
+        "CVE-2026-0002": ("null", '[{"url": "https://v/b", "tags": ["Third Party Advisory"]}]'),
+        "CVE-2026-0003": ("false", '[{"url": "https://v/c", "tags": ["Patch"]}]'),
+        "CVE-2026-0004": ("null", '[]'),
+        "CVE-2026-0005": ("null", '[{"url": "https://v/e", "tags": "Patch"}, "junk"]'),
+    }
+    with eng.begin() as c:
+        for cve_id, (patch, refs) in rows.items():
+            c.execute(text(
+                "insert into cve (cve_id, kev, poc_badge, affected, summary, patch_available, \"references\") "
+                f"values (:id, false, false, '[]', '', {patch}, cast(:refs as jsonb))"), {"id": cve_id, "refs": refs})
+    command.upgrade(cfg, "0011")
+    with eng.connect() as c:
+        got = dict(c.execute(text("select cve_id, patch_available from cve")).all())
+    assert got == {
+        "CVE-2026-0001": True,
+        "CVE-2026-0002": None,   # no Patch tag: stays unknown
+        "CVE-2026-0003": True,   # True wins over False, as in upsert_cve
+        "CVE-2026-0004": None,
+        "CVE-2026-0005": None,   # malformed tags/entries are skipped, not an error
+    }
+    command.downgrade(cfg, "0010")
+    eng.dispose()
+
+
+def test_migration_0012_pocs_column_and_poc_github_etag_reset(scratch_url):
+    cfg = _cfg()
+    command.upgrade(cfg, "0011")
+    eng = create_engine(scratch_url)
+    with eng.begin() as c:
+        c.execute(text("insert into cve (cve_id, kev, poc_badge, affected, summary) "
+                       "values ('CVE-2026-0001', false, true, '[]', '')"))
+        c.execute(text("insert into collector_run (collector, state) values "
+                       "('poc_github', '{\"etag\": \"W/x\", \"seen\": [\"CVE-2026-0001\"]}'),"
+                       "('metasploit', '{\"etag\": \"W/y\"}')"))
+    command.upgrade(cfg, "0012")
+    with eng.connect() as c:
+        assert c.execute(text("select pocs from cve")).scalar() == []
+        state = dict(c.execute(text("select collector, state from collector_run")).all())
+    # Only poc_github forgets its ETag (so it refetches and fills pocs); its seen-set is kept.
+    assert state == {"poc_github": {"seen": ["CVE-2026-0001"]}, "metasploit": {"etag": "W/y"}}
+    command.downgrade(cfg, "0011")
+    with eng.connect() as c:
+        assert not c.execute(text("select 1 from information_schema.columns "
+                                  "where table_name='cve' and column_name='pocs'")).first()
+    eng.dispose()
+
+
+def test_migration_0013_patch_from_fixed_versions(scratch_url):
+    cfg = _cfg()
+    command.upgrade(cfg, "0012")
+    eng = create_engine(scratch_url)
+    rows = {
+        "CVE-2026-0001": '[{"product": "camel", "fixed": "4.14.6", "source": "NVD"}]',
+        "CVE-2026-0002": '[{"product": ".net", "introduced": "4.8", "last_affected": "4.8", "fixed": null, "source": "NVD"}]',
+        "CVE-2026-0003": '[{"product": "x", "fixed": "", "source": "NVD"}, "junk"]',
+        "CVE-2026-0004": '[]',
+    }
+    with eng.begin() as c:
+        for cve_id, versions in rows.items():
+            c.execute(text("insert into cve (cve_id, kev, poc_badge, affected, summary, affected_versions) "
+                           "values (:id, false, false, '[]', '', cast(:v as jsonb))"), {"id": cve_id, "v": versions})
+    command.upgrade(cfg, "0013")
+    with eng.connect() as c:
+        got = dict(c.execute(text("select cve_id, patch_available from cve")).all())
+    assert got == {"CVE-2026-0001": True, "CVE-2026-0002": None, "CVE-2026-0003": None, "CVE-2026-0004": None}
+    command.downgrade(cfg, "0012")
     eng.dispose()

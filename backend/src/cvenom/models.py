@@ -56,6 +56,8 @@ class Cve(Base):
     last_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Product/version ranges from OSV/NVD (migration 0008); see cvenom.ranges.
     affected_versions: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    # Public PoC links [{url, source}] (migration 0012); each source replaces only its own.
+    pocs: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

@@ -48,6 +48,7 @@ const ALLOWED: Allow[] = [
   { literal: "https://www.cve.org/CVERecord?id=" }, // cve.org record page, <a href> only
   { literal: "https://cwe.mitre.org/data/definitions/" }, // MITRE CWE definition page, <a href> only
   { literal: "https://attack.mitre.org/groups/" }, // MITRE ATT&CK group page, <a href> only
+  { literal: "https://github.com/nomi-sec/PoC-in-GitHub/blob/master/" }, // PoC-in-GitHub per-CVE list, <a href> only
   // CWE-50's MITRE name inside src/data/cwe-names.json: plain text, not a URL. Quote-delimited so
   // a real protocol-relative "//multiple/..." string literal is still flagged.
   { literal: "'//multiple/leading/slash'" },

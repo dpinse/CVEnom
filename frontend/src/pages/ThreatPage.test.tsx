@@ -41,6 +41,7 @@ const base: CveDetail = {
   cvss_severity: "CRITICAL",
   cwes: ["CWE-287"],
   references: [{ url: "https://vendor.example/advisory?a=1&amp;b=2", tags: ["Vendor Advisory"] }],
+  pocs: [],
   last_modified: null,
   events: [
     { kind: "published", occurred_at: T0, source: "NVD", detail: {} },
@@ -193,6 +194,51 @@ describe("ThreatPage", () => {
     page(ID);
     expect(await screen.findByText("link removed")).toBeInTheDocument();
     expect(document.querySelector('a[href^="javascript"]')).toBeNull();
+  });
+
+  test("public exploits list each link with its source and link to the full PoC-in-GitHub list", async () => {
+    serve({
+      pocs: [
+        { url: "https://github.com/a/poc?x=1&amp;y=2", source: "PoC-in-GitHub" },
+        { url: "javascript:alert(1)", source: "Metasploit" },
+      ],
+    });
+    page(ID);
+    const box = (await screen.findByRole("heading", { name: "Public exploits" })).closest("section")!;
+    expect(within(box).getByRole("link", { name: "a/poc" })).toHaveAttribute(
+      "href",
+      "https://github.com/a/poc?x=1&y=2",
+    );
+    expect(within(box).getByText("link removed")).toBeInTheDocument();
+    expect(within(box).getByRole("link", { name: /All PoC repos/ })).toHaveAttribute(
+      "href",
+      `https://github.com/nomi-sec/PoC-in-GitHub/blob/master/2026/${ID}.json`,
+    );
+    expect(box.querySelector('a[href^="javascript"]')).toBeNull();
+  });
+
+  test("a patched CVE's version rows without a fixed version say Vendor patch, not no fix", async () => {
+    const row = {
+      product: "P",
+      vendor: null,
+      ecosystem: null,
+      introduced: "4.8",
+      fixed: null,
+      last_affected: "4.8",
+      source: "NVD" as const,
+    };
+    serve({ patch_available: true, affected_versions: [row] });
+    page(ID);
+    const cell = await screen.findByText("Vendor patch");
+    expect(cell.closest("td")).not.toHaveClass("nofix");
+    expect(screen.queryByText("No fix listed")).toBeNull();
+  });
+
+  test("no public exploits section without links", async () => {
+    serve({});
+    page(ID);
+    await screen.findByRole("heading", { name: "References" });
+    expect(screen.queryByRole("heading", { name: "Public exploits" })).toBeNull();
   });
 
   test("no CISA action box without kev_action", async () => {
