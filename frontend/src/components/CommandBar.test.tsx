@@ -51,9 +51,18 @@ describe("live status", () => {
     guest();
     live = { status: "reconnecting", lastUpdated: new Date(2026, 10, 5, 9, 7).getTime() };
     bar();
-    expect(screen.getByText(/reconnecting/i)).toHaveClass("sr-only");
+    expect(screen.getByText("Live updates: reconnecting")).toHaveClass("sr-only");
     expect(screen.getByText(/updated 09:07/)).toBeInTheDocument();
-    expect(document.querySelector(".dot")).toHaveAttribute("data-status", "reconnecting");
+    expect(screen.getByText("reconnecting")).toBeInTheDocument();
+  });
+
+  test("shows only the updated time while live", () => {
+    handlers();
+    guest();
+    live = { status: "live", lastUpdated: new Date(2026, 10, 5, 9, 7).getTime() };
+    bar();
+    expect(screen.getByText(/updated 09:07/)).toBeInTheDocument();
+    expect(screen.queryByText(/^(live|reconnecting|offline)$/)).toBeNull();
   });
 });
 

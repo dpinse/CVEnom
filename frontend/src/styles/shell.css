@@ -101,32 +101,6 @@ header.command {
   font-size: 12px;
   color: var(--muted);
 }
-.dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--muted);
-  flex: none;
-}
-.dot[data-status="live"] {
-  background: var(--sev-low);
-  animation: pulse 2s ease-out infinite;
-}
-.dot[data-status="reconnecting"] {
-  background: var(--sev-med);
-}
-.dot[data-status="offline"] {
-  background: var(--muted);
-  opacity: 0.6;
-}
-@keyframes pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--sev-low) 55%, transparent);
-  }
-  100% {
-    box-shadow: 0 0 0 8px transparent;
-  }
-}
 
 /* buttons */
 .btn,
