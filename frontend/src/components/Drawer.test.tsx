@@ -44,6 +44,7 @@ const detail = (o: Partial<CveDetail> = {}): CveDetail => ({
   cvss_severity: null,
   cwes: [],
   references: [],
+  pocs: [],
   last_modified: null,
   product: null,
   last_seen: null,

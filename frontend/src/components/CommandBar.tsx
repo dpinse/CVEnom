@@ -30,9 +30,14 @@ function LiveStatusReadout() {
   const { status, lastUpdated } = useLiveUpdates();
   return (
     <div className="readout">
-      <span className="dot" data-status={status} aria-hidden="true" />
       <span className="sr-only">{STATUS_TEXT[status]}</span>
       {lastUpdated !== null && <span className="mono updated">{`updated ${hhmm(lastUpdated)}`}</span>}
+      {/* Only when the feed is down, so a stale "updated" time is never read as current. */}
+      {status !== "live" && (
+        <span className="mono" aria-hidden="true">
+          {status}
+        </span>
+      )}
     </div>
   );
 }

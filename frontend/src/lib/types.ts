@@ -161,6 +161,10 @@ export interface CveReference {
   url: string;
   tags: string[];
 }
+export interface PocLink {
+  url: string;
+  source: string;
+}
 export type CveEventKind =
   | "reserved"
   | "published"
@@ -212,6 +216,7 @@ export interface CveDetail extends CveItem {
   cvss_severity: string | null;
   cwes: string[];
   references: CveReference[];
+  pocs: PocLink[];
   last_modified: string | null;
   events: CveEvent[];
   affected_versions: AffectedVersion[];

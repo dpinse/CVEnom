@@ -75,6 +75,11 @@ class CveReferenceOut(BaseModel):
     tags: list[str]
 
 
+class PocOut(BaseModel):
+    url: str
+    source: str
+
+
 class CveEventOut(BaseModel):
     kind: str
     occurred_at: UtcDatetime
@@ -117,6 +122,7 @@ class CveDetail(CveItem):
     cvss_severity: str | None
     cwes: list[str]
     references: list[CveReferenceOut]
+    pocs: list[PocOut]
     last_modified: UtcDatetime | None
     stories: list[StoryRef]
     geo_events: list[GeoEventOut]

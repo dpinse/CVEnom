@@ -2,6 +2,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import func, select
 
 from cvenom.collectors.base import REGISTRY, Collector, CollectorResult
 from cvenom.models import Cve, CollectorRun
@@ -265,6 +266,22 @@ def test_run_collector_failure_does_not_advance(db_session, factory, fake_regist
     assert row.last_run == prior and row.state == {"k": 1}
     assert db_session.get(Cve, "CVE-2099-0001") is None
     assert lock.released == ["fake_t"]
+
+
+def test_run_collector_prepare_feeds_the_collector_database_input(db_session, factory, fake_registry):
+    from cvenom.tasks import run_collector
+    seen = []
+    fake = make_fake(seen=seen)
+
+    class Prepared(fake):
+        @classmethod
+        def prepare(cls, session, state):
+            state["queued"] = [session.scalar(select(func.count()).select_from(Cve))]
+
+    Prepared.name = "fake_t"
+    fake_registry(Prepared)
+    run_collector("fake_t", session_factory=factory, lock=FakeLock())
+    assert seen[0][1]["queued"] == [0]
 
 
 def test_run_collector_failure_without_prior_row_creates_no_advance(
