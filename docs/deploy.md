@@ -11,12 +11,11 @@ Looking to hack on CVEnom instead? See [development.md](development.md) (hot-rel
 cp .env.example .env
 # fill in the blanks: POSTGRES_PASSWORD, APP_DB_PASSWORD, REDIS_PASSWORD (openssl rand -hex 24),
 # SECRETS_KEY (openssl rand -base64 32), plus any API keys you have
-docker compose --env-file ./.env -f deploy/docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml up -d
 ```
 
-Always pass `--env-file ./.env` (run from the repo root). Compose treats `deploy/` as the project
-directory, so without it the root `.env` is not used to fill the `${VAR:?}` references and the
-command aborts.
+Run compose from the repo root. It fills the `${VAR:?}` references from the `.env` next to
+`docker-compose.prod.yml`, and aborts if one is unset.
 
 - `migrate` runs automatically (`alembic upgrade head`) and `api` starts only after it succeeds.
 - Postgres creates the non-superuser role `cvenom_app` (owner of the `cvenom` database) on first
@@ -24,17 +23,17 @@ command aborts.
 - Create the first admin (the password is read from `ADMIN_PASSWORD` or stdin, never argv):
 
   ```sh
-  docker compose --env-file ./.env -f deploy/docker-compose.prod.yml run --rm -e ADMIN_PASSWORD api create-admin --email you@example.com
+  docker compose -f docker-compose.prod.yml run --rm -e ADMIN_PASSWORD api create-admin --email you@example.com
   ```
 
   Export `ADMIN_PASSWORD` in your shell first (or pipe it on stdin with `-T`). Do not put it in
-  `.env`: that file is handed to every app container.
+  `.env`: it would stay on disk long after the one run that needs it.
 - Every account must use an authenticator app (TOTP MFA); the admin enrolls at the first sign-in.
   If the last admin loses their device, this break-glass command forgets their MFA and revokes
   their sessions. They enroll again at the next sign-in:
 
   ```sh
-  docker compose --env-file ./.env -f deploy/docker-compose.prod.yml run --rm api reset-mfa --email you@example.com
+  docker compose -f docker-compose.prod.yml run --rm api reset-mfa --email you@example.com
   ```
 - DB and Redis passwords must be URL-safe (`openssl rand -hex 24`): compose builds `DATABASE_URL`
   and `REDIS_URL` from them without escaping.
@@ -45,9 +44,15 @@ command aborts.
 Only `frontend` (nginx) publishes a port, and only on `127.0.0.1:8080`. The api, Postgres and Redis
 publish nothing: the api is reachable only through nginx. The `frontend` container runs
 unprivileged (uid 101) with a read-only root filesystem, tmpfs for `/tmp` and `/var/cache/nginx`,
-and all capabilities dropped. All app containers run read-only, as uid 10001, with all capabilities dropped. They receive `.env`
-through `env_file`, but compose blanks `POSTGRES_PASSWORD`, `APP_DB_PASSWORD` and `REDIS_PASSWORD`
-in their environment: the app only needs those inside `DATABASE_URL` / `REDIS_URL`.
+and all capabilities dropped. All app containers run read-only, as uid 10001, with all capabilities dropped. Postgres and
+Redis run read-only as their images' own unprivileged users, also with all capabilities dropped.
+Every container has a memory and process limit, and its logs rotate at 3 x 10 MB.
+
+No container receives the whole `.env`: compose passes each one only the variables listed for it.
+The app gets the Postgres and Redis passwords only inside `DATABASE_URL` / `REDIS_URL`, the data
+source API keys reach only the worker, and `migrate` and `beat` get just the two connections. A
+new setting must be added to `docker-compose.prod.yml` as well as `.env.example` (a packaging test
+fails otherwise), or the containers never see it.
 `REQUIRE_SECRETS_KEY=true` makes the API refuse to start when `SECRETS_KEY` is missing or invalid
 (the worker logs the error and keeps running).
 
@@ -61,7 +66,7 @@ key skip, and the per-collector Redis lock prevents double runs. To force every 
 regardless of staleness:
 
 ```sh
-docker compose --env-file ./.env -f deploy/docker-compose.prod.yml exec worker python -c "from cvenom.tasks import REGISTRY, run_collector_task as t; [t.delay(n) for n in REGISTRY]"
+docker compose -f docker-compose.prod.yml exec worker python -c "from cvenom.tasks import REGISTRY, run_collector_task as t; [t.delay(n) for n in REGISTRY]"
 ```
 
 The `worker` container is health-checked with `celery inspect ping`; `beat` has its health check
@@ -184,14 +189,14 @@ network subnet, also change `set_real_ip_from` in `frontend/nginx.conf`.
 
 **(d) Verify.**
 
-1. Confirm the gateway: `docker network inspect deploy_cvenom --format '{{(index .IPAM.Config 0).Gateway}}'`
-   (the network is `<project>_cvenom`; the project name is `deploy` unless you pass `-p`). It
-   should print `172.28.0.1`.
+1. Confirm the gateway: `docker network inspect cvenom_cvenom --format '{{(index .IPAM.Config 0).Gateway}}'`
+   (the project name is pinned to `cvenom` in `docker-compose.prod.yml`). It should print
+   `172.28.0.1`.
 2. Request `/api/health` through the tunnel or proxy, then read the api access log. uvicorn logs
    access by default, so no rebuild is needed:
 
    ```sh
-   docker compose --env-file ./.env -f deploy/docker-compose.prod.yml logs api
+   docker compose -f docker-compose.prod.yml logs api
    ```
 
    The client address on that line must be the real visitor's, not `172.28.0.1` and not
@@ -199,7 +204,7 @@ network subnet, also change `set_real_ip_from` in `frontend/nginx.conf`.
    means `FORWARDED_ALLOW_IPS` does not match the chain.
 3. **Docker Desktop (Windows/macOS):** published ports are forwarded through Docker Desktop's VM,
    so the peer nginx sees may not be the bridge gateway. Request `127.0.0.1:8080` directly, read
-   which address nginx forwards (`docker compose --env-file ./.env -f deploy/docker-compose.prod.yml logs frontend`, and the api log), and adjust
+   which address nginx forwards (`docker compose -f docker-compose.prod.yml logs frontend`, and the api log), and adjust
    `set_real_ip_from`, `FORWARDED_ALLOW_IPS` and `TRUSTED_PROXY_CIDRS` to that hop.
 
 **Lock down the origin.** Do not rely on Cloudflare alone. Keep `127.0.0.1:8080` bound to loopback
@@ -260,7 +265,7 @@ same-origin module worker; React and MapLibre set styles through the CSSOM, whic
 - **API docs.** FastAPI mounts `/docs`, `/redoc` and `/openapi.json` at the root, outside `/api/`,
   so through nginx they fall into `location /` and return the SPA's `index.html`. With
   `API_DOCS=true` they are reachable only by hitting the api container directly (for example
-  `docker compose --env-file ./.env -f deploy/docker-compose.prod.yml exec api ...` from inside, or a
+  `docker compose -f docker-compose.prod.yml exec api ...` from inside, or a
   temporary loopback port), and the api's own CSP would blank Swagger UI there anyway. There is
   deliberately no nginx route for them; keep `API_DOCS=false`.
 - **Response headers.** The api sets CSP, HSTS, nosniff, Referrer-Policy and X-Frame-Options itself;
@@ -336,7 +341,7 @@ same-origin module worker; React and MapLibre set styles through the CSSOM, whic
 
 ## Backups
 
-- Database: `docker compose --env-file ./.env -f deploy/docker-compose.prod.yml exec -T postgres pg_dump -U postgres -Fc cvenom > cvenom-$(date +%F).dump`
+- Database: `docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U postgres -Fc cvenom > cvenom-$(date +%F).dump`
 - `.env` (notably `SECRETS_KEY`): store it separately from the database dump, in a secrets manager
   or encrypted vault. A dump without the key cannot recover webhook secrets or sessions.
 - The `geoip` volume is re-downloadable and need not be backed up.
@@ -428,11 +433,18 @@ attestations. Every action is pinned to a commit SHA; Trivy is installed from it
 with a pinned version and SHA-256 (`.github/actions/setup-trivy`). To bump Trivy, change both
 `version` and `sha256` there (the hash is in the release's `trivy_<version>_checksums.txt`).
 
-To run the published images instead of building locally, point the `image:` keys in
-`deploy/docker-compose.prod.yml` at the GHCR tags and drop `build:`. New GHCR packages are
-private: make them public in the package settings, or `docker login ghcr.io` on the host first.
+`docker-compose.prod.yml` runs the published images, `ghcr.io/dpinse/cvenom-backend` and
+`ghcr.io/dpinse/cvenom-frontend`, at one tag: `CVENOM_VERSION` in `.env` (default `2026.12.2`). To
+upgrade, set the new version and run `docker compose -f docker-compose.prod.yml pull`,
+then `up -d`. New GHCR packages are private: make them public in the package settings, or
+`docker login ghcr.io` on the host first.
+
+**Run a local build.** Build both images under the names compose expects, with a version that
+is not a published tag, and set `CVENOM_VERSION` to it:
+`docker build -t ghcr.io/dpinse/cvenom-backend:local backend`, the same for `frontend`, then
+`CVENOM_VERSION=local`.
 
 ## Security notes
 
-- After a user is deactivated, an already-open live WebSocket stays connected until its access token
-  expires (at most 15 minutes). It carries only "data changed" hints and no data.
+- After a user is deactivated or a session revoked, an already-open live WebSocket is closed within
+  30 seconds (the next session check). It carries only "data changed" hints and no data.
