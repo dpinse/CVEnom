@@ -11,7 +11,7 @@ Then open <http://127.0.0.1:5173>. What runs:
 
 | Service | What | Reload |
 | --- | --- | --- |
-| `postgres`, `redis` | same images as the root `docker-compose.yml` | n/a |
+| `postgres`, `redis` (127.0.0.1:5432, :6379) | Postgres 16 with the `cvenom_test` database, Redis 7 | n/a |
 | `migrate` | `alembic upgrade head`, once per `up`, before the api starts | n/a |
 | `api` (127.0.0.1:8000) | `uvicorn --reload` | restarts on edits under `backend/src` |
 | `worker`, `beat` | Celery under `watchfiles` | restart on edits to `*.py` under `backend/src` |
@@ -46,7 +46,7 @@ a key skip. To force every collector regardless of staleness:
 ```bash
 docker compose -f docker-compose.dev.yml exec worker python -c "from cvenom.tasks import REGISTRY, run_collector_task as t; [t.delay(n) for n in REGISTRY]"
 # production:
-docker compose --env-file ./.env -f deploy/docker-compose.prod.yml exec worker python -c "from cvenom.tasks import REGISTRY, run_collector_task as t; [t.delay(n) for n in REGISTRY]"
+docker compose -f docker-compose.prod.yml exec worker python -c "from cvenom.tasks import REGISTRY, run_collector_task as t; [t.delay(n) for n in REGISTRY]"
 ```
 
 ## Host-only alternative
@@ -54,7 +54,8 @@ docker compose --env-file ./.env -f deploy/docker-compose.prod.yml exec worker p
 Run just Postgres and Redis in Docker and the apps on the host:
 
 ```bash
-docker compose up -d                      # root docker-compose.yml: postgres + redis on localhost
+cp .env.dev.example .env.dev               # once; compose needs the file to exist
+docker compose -f docker-compose.dev.yml up -d postgres redis   # only these two, on localhost
 cd backend
 python -m venv .venv && . .venv/Scripts/activate      # Windows Git Bash; use .venv/bin/activate elsewhere
 pip install -e ".[dev]"
@@ -65,6 +66,6 @@ watchfiles "celery -A cvenom.tasks:celery_app worker --loglevel=INFO" src   # wo
 cd ../frontend && npm ci && npm run dev                          # Vite on :5173, proxies /api to 127.0.0.1:8000
 ```
 
-Tests: `cd backend && python -m pytest -q` (uses the root compose Postgres; set
+Tests: `cd backend && python -m pytest -q` (uses the dev compose Postgres; set
 `CVENOM_TEST_PG_PORT` to point at a different one) and, in `frontend/`, `npm test`, `npm run lint`,
 `npm run typecheck`.
