@@ -250,7 +250,7 @@ FRONTEND_DOCKERFILE = FRONTEND_DIR / "Dockerfile"
 
 def test_frontend_dockerfile_pinned_multistage_nonroot():
     text = FRONTEND_DOCKERFILE.read_text()
-    froms = re.findall(r"(?mi)^FROM\s+(\S+)", text)
+    froms = re.findall(r"(?mi)^FROM\s+(?:--platform=\S+\s+)?(\S+)", text)
     assert len(froms) == 2
     node, nginx = froms
     assert re.fullmatch(r"node:26\.\d+\.\d+-slim", node), node
