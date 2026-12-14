@@ -93,13 +93,15 @@ Cloudflare puts the visitor in `X-Forwarded-For`. These are the defaults in comp
 `.env.example`:
 
 ```
-TRUSTED_PROXY_CIDRS='["172.28.0.1/32","172.28.0.10/32"]'
-FORWARDED_ALLOW_IPS=172.28.0.1,172.28.0.10
+TRUSTED_PROXY_CIDRS='["172.28.0.1/32","172.28.0.2/32","172.28.0.10/32"]'
+FORWARDED_ALLOW_IPS=172.28.0.1,172.28.0.2,172.28.0.10
 ```
+
+(`172.28.0.2` is the reserved address for a proxy container, case (b) below.)
 
 How the real client IP is resolved:
 
-1. nginx trusts only the gateway (`set_real_ip_from 172.28.0.1`, `real_ip_recursive on`). It uses
+1. nginx trusts only the gateway and the reserved proxy address (`set_real_ip_from 172.28.0.1` and `172.28.0.2`, `real_ip_recursive on`). It uses
    the real visitor for its own coarse `limit_req` (20 r/s, burst 40 per client), never as a
    security decision.
 2. nginx hands the api `X-Forwarded-For: <incoming chain>, 172.28.0.1`, i.e. the gateway is
@@ -121,10 +123,30 @@ reaches the api, and `TRUST_CF_CONNECTING_IP` must stay `false` (the default). C
 from `nginx.conf` deliberately and set `TRUST_CF_CONNECTING_IP=true` only when every request
 comes through Cloudflare.
 
-**(b) A different reverse proxy as a container on the `cvenom` network** (instead of cloudflared
-on the host): give it a fixed `ipv4_address`, trust that `<ip>/32` plus nginx in both settings, and
-also add that IP to `set_real_ip_from` (and the `$xfp_to_api` map) in `frontend/nginx.conf`.
-Otherwise nginx's `limit_req` sees only the proxy and buckets every visitor together.
+**(b) A reverse proxy in a container** (Caddy, Traefik, nginx-proxy). It cannot reach the host's
+`127.0.0.1:8080`, so attach it to the `cvenom` network at the reserved address **`172.28.0.2`**.
+nginx, `FORWARDED_ALLOW_IPS` and `TRUSTED_PROXY_CIDRS` already trust that address, and Docker
+never hands it to another container (automatic addresses come from `172.28.0.128/25`). Any other
+address is not trusted: every visitor would share the proxy's rate-limit and login buckets. In
+the proxy's own compose file:
+
+```yaml
+services:
+  caddy:
+    networks:
+      default:
+      cvenom:
+        ipv4_address: 172.28.0.2
+networks:
+  cvenom:
+    external: true
+    name: cvenom-prod_cvenom   # created by this stack: start it first
+```
+
+Point the proxy at `http://cvenom-prod-frontend-1:8080`. It must overwrite `X-Forwarded-For` with the
+connecting client (Caddy does by default; with Caddy `trusted_proxies` set, use
+`header_up X-Forwarded-For {client_ip}`) and must not add a `Content-Security-Policy` of its
+own: the browser enforces both policies and the stricter one breaks the app.
 
 **(b2) Cloudflare proxy (orange cloud) -> your own reverse proxy on the host -> `127.0.0.1:8080`.**
 nginx cannot tell your proxy from any other local process: everything on the published port
@@ -189,8 +211,8 @@ network subnet, also change `set_real_ip_from` in `frontend/nginx.conf`.
 
 **(d) Verify.**
 
-1. Confirm the gateway: `docker network inspect cvenom_cvenom --format '{{(index .IPAM.Config 0).Gateway}}'`
-   (the project name is pinned to `cvenom` in `docker-compose.prod.yml`). It should print
+1. Confirm the gateway: `docker network inspect cvenom-prod_cvenom --format '{{(index .IPAM.Config 0).Gateway}}'`
+   (the project name is pinned to `cvenom-prod` in `docker-compose.prod.yml`). It should print
    `172.28.0.1`.
 2. Request `/api/health` through the tunnel or proxy, then read the api access log. uvicorn logs
    access by default, so no rebuild is needed:
@@ -199,8 +221,8 @@ network subnet, also change `set_real_ip_from` in `frontend/nginx.conf`.
    docker compose -f docker-compose.prod.yml logs api
    ```
 
-   The client address on that line must be the real visitor's, not `172.28.0.1` and not
-   `172.28.0.10`. It is the peer after uvicorn's rewrite, so one of those two addresses there
+   The client address on that line must be the real visitor's, not `172.28.0.1`, `172.28.0.2`
+   or `172.28.0.10`. It is the peer after uvicorn's rewrite, so one of those two addresses there
    means `FORWARDED_ALLOW_IPS` does not match the chain.
 3. **Docker Desktop (Windows/macOS):** published ports are forwarded through Docker Desktop's VM,
    so the peer nginx sees may not be the bridge gateway. Request `127.0.0.1:8080` directly, read
@@ -216,7 +238,7 @@ IPs or skip its rate limits.
 
 `FORWARDED_ALLOW_IPS` is passed to uvicorn `--forwarded-allow-ips`; it must match the proxies that
 connect to the container, otherwise forwarded headers are ignored (the image default is
-`127.0.0.1`; compose sets `172.28.0.1,172.28.0.10`).
+`127.0.0.1`; compose sets `172.28.0.1,172.28.0.2,172.28.0.10`).
 
 **TLS is required in front of nginx.** nginx itself speaks plain http on `127.0.0.1:8080`; the
 browser must reach it over https (Cloudflare, cloudflared or your reverse proxy terminates TLS).
