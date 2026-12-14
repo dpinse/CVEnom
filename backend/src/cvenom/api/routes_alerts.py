@@ -44,10 +44,19 @@ class EmailRecipientIn(BaseModel):
 
 
 class WebhookRecipientIn(BaseModel):
+    """An https endpoint. secret: webhook signing secret (generated when absent), ntfy access
+    token (optional, never echoed back); Teams Workflows URLs carry their own signature."""
+
     model_config = ConfigDict(extra="forbid")
-    channel: Literal["webhook"]
+    channel: Literal["webhook", "ntfy", "teams"]
     url: str = Field(max_length=4096)
     secret: str | None = Field(default=None, min_length=16, max_length=256)
+
+    @model_validator(mode="after")
+    def _teams_no_secret(self) -> WebhookRecipientIn:
+        if self.channel == "teams" and self.secret is not None:
+            raise ValueError("teams recipients take no secret")
+        return self
 
 
 RecipientIn = Annotated[EmailRecipientIn | WebhookRecipientIn, Field(discriminator="channel")]
@@ -158,13 +167,16 @@ def _build_recipient(
         validate_url(body.url)
     except UnsafeWebhookURL:
         _error(422, "unsafe_webhook_url")
-    secret = body.secret or secrets.token_urlsafe(32)
+    secret = body.secret
+    if body.channel == "webhook" and secret is None:
+        secret = secrets.token_urlsafe(32)
     row = AlertRecipient(
-        channel="webhook",
+        channel=body.channel,
         webhook_url=secretbox.encrypt(body.url.encode()),
-        webhook_secret_enc=secretbox.encrypt(secret.encode()),
+        webhook_secret_enc=secretbox.encrypt(secret.encode()) if secret else None,
     )
-    return row, secret
+    # Only the webhook signing secret is shown once: an ntfy token is the admin's own.
+    return row, secret if body.channel == "webhook" else None
 
 
 def _get_rule(session: Session, rule_id: int, *, lock: bool = False) -> AlertRule:

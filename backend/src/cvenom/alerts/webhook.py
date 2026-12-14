@@ -188,21 +188,78 @@ def _build_body(cve: Cve, rule: AlertRule, now: datetime, test: bool = False) ->
     return json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()
 
 
+NTFY_MAX_BYTES = 4000  # ntfy turns longer messages into attachments
+
+
+def _headline(cve: Cve, test: bool) -> str:
+    cvss = "n/a" if cve.cvss is None else cve.cvss
+    return f"{'[TEST] ' if test else ''}{cve.cve_id} exploited in the wild (CVSS {cvss})"
+
+
+def _ntfy_request(cve: Cve, rule: AlertRule, test: bool,
+                  token: str | None) -> tuple[bytes, dict[str, str]]:
+    # Feed text goes in the body only: headers must stay ASCII and free of injected newlines.
+    msg = f"Rule: {rule.name}\n\n{clean_summary(cve.summary)}"
+    headers = {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Title": f"CVEnom: {_headline(cve, test)}",
+        "Priority": "default" if test else "high",
+        "Tags": "warning",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return msg.encode()[:NTFY_MAX_BYTES].decode(errors="ignore").encode(), headers
+
+
+def _text_run(text: str, **style) -> dict:
+    # RichTextBlock/TextRun, not TextBlock: TextRun never renders markdown, so feed text can't
+    # inject links or formatting into the card.
+    return {"type": "RichTextBlock", "inlines": [{"type": "TextRun", "text": text, **style}]}
+
+
+def _teams_request(cve: Cve, rule: AlertRule, test: bool) -> tuple[bytes, dict[str, str]]:
+    epss = "n/a" if cve.epss_percentile is None else f"{cve.epss_percentile:.0%}"
+    kev = f"{cve.kev_source or 'n/a'}, added {cve.kev_added.isoformat() if cve.kev_added else 'n/a'}"
+    card = {
+        "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+        "type": "AdaptiveCard",
+        "version": "1.4",
+        "body": [
+            _text_run(f"CVEnom: {_headline(cve, test)}", weight="Bolder", size="Medium"),
+            _text_run(f"Rule: {rule.name} \u00b7 EPSS percentile {epss} \u00b7 KEV {kev}",
+                      isSubtle=True),
+            _text_run(clean_summary(cve.summary)),
+        ],
+    }
+    payload = {"type": "message", "attachments": [{
+        "contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": None,
+        "content": card}]}
+    body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()
+    return body, {"Content-Type": "application/json"}
+
+
 def sign(secret: str, timestamp: int, body: bytes) -> str:
     mac = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256)
     return f"t={timestamp},v1={mac.hexdigest()}"
 
 
 class WebhookSink:
-    def __init__(self, settings=None, *, transport: httpx.AsyncBaseTransport | None = None):
+    """Posts to a validated, IP-pinned https URL. fmt picks the body: a signed generic
+    webhook, an ntfy topic (optional access token) or a Teams Workflows Adaptive Card."""
+
+    def __init__(self, settings=None, *, transport: httpx.AsyncBaseTransport | None = None,
+                 fmt: str = "webhook"):
         self._settings = settings
         self._transport = transport
+        self._fmt = fmt
 
     def send(self, delivery: AlertDelivery, cve: Cve, rule: AlertRule,
              recipient: AlertRecipient) -> None:
         try:
             url = _decrypt(recipient.webhook_url)
-            secret = _decrypt(recipient.webhook_secret_enc)
+            # the generic webhook must have a signing secret; ntfy's token is optional
+            secret = (_decrypt(recipient.webhook_secret_enc)
+                      if self._fmt == "webhook" or recipient.webhook_secret_enc else None)
         except (secretbox.SecretsKeyMissing, ValueError):
             # SECRETS_KEY missing or changed: defer (no attempt burned); the
             # dispatcher's 7-day expiry still bounds how long it stays pending.
@@ -214,11 +271,19 @@ class WebhookSink:
         except UnsafeWebhookURL:
             raise SinkError("webhook target rejected") from None
         now = datetime.now(timezone.utc)
-        body = _build_body(cve, rule, now, test=getattr(delivery, "is_test", False))
+        test = getattr(delivery, "is_test", False)
+        if self._fmt == "ntfy":
+            body, headers = _ntfy_request(cve, rule, test, secret)
+        elif self._fmt == "teams":
+            body, headers = _teams_request(cve, rule, test)
+        else:
+            body = _build_body(cve, rule, now, test=test)
+            headers = {"Content-Type": "application/json",
+                       "X-CVEnom-Signature": sign(secret, int(now.timestamp()), body)}
         status: list[int] = []  # set by _post as soon as the response headers arrive
         try:
             asyncio.run(asyncio.wait_for(
-                self._post(url, target, secret, body, int(now.timestamp()), status),
+                self._post(url, target, headers, body, status),
                 OVERALL_TIMEOUT_S))
         except SinkError:
             raise
@@ -234,8 +299,8 @@ class WebhookSink:
         if not 200 <= status[0] < 300:
             raise SinkError(f"webhook returned {status[0]}")
 
-    async def _post(self, url: str, target: ValidatedTarget, secret: str, body: bytes,
-                    ts: int, status: list[int]) -> None:
+    async def _post(self, url: str, target: ValidatedTarget, extra_headers: dict[str, str],
+                    body: bytes, status: list[int]) -> None:
         parts = urlsplit(url)
         ip = target.ips[0]
         ip_host = f"[{ip}]" if ":" in ip else ip
@@ -245,12 +310,7 @@ class WebhookSink:
         host_hdr = f"[{target.host}]" if ":" in target.host else target.host
         if target.port != DEFAULT_PORT:
             host_hdr += f":{target.port}"
-        headers = {
-            "Host": host_hdr,
-            "Content-Type": "application/json",
-            "User-Agent": "CVEnom/0.1 (+webhook)",
-            "X-CVEnom-Signature": sign(secret, ts, body),
-        }
+        headers = {"Host": host_hdr, "User-Agent": "CVEnom/0.1 (+webhook)", **extra_headers}
         async with httpx.AsyncClient(follow_redirects=False, timeout=10, verify=True,
                                      transport=self._transport, trust_env=False) as client:
             async with client.stream("POST", pinned, content=body, headers=headers,

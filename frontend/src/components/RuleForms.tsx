@@ -14,7 +14,7 @@ import {
   type RecipientDraft,
 } from "../lib/ruleValidation";
 import { Text, decodeEntities } from "../lib/text";
-import type { AlertRule, Recipient, RuleKind, RulePatch } from "../lib/types";
+import type { AlertRule, Channel, Recipient, RuleKind, RulePatch } from "../lib/types";
 import { ErrorSummary, Field } from "./formParts";
 import { secretKey, type SecretItem } from "./OneTimeSecret";
 
@@ -38,6 +38,17 @@ function takeSecrets(recipients: Recipient[], expiresAt?: string): { secrets: Se
 }
 
 const KINDS: RuleKind[] = ["kev_added", "cvss_min", "epss_min", "keyword"];
+const CHANNELS: { value: Channel; label: string }[] = [
+  { value: "email", label: "Email" },
+  { value: "webhook", label: "Webhook (Slack, Discord, generic)" },
+  { value: "ntfy", label: "ntfy" },
+  { value: "teams", label: "Microsoft Teams" },
+];
+const URL_HINT: Record<Exclude<Channel, "email">, string> = {
+  webhook: "Must be an https address. The server also checks that it is a public endpoint.",
+  ntfy: "The full https address of the topic, such as ntfy.sh/your-topic on the public server. Must be public.",
+  teams: "The URL from a Teams Workflows \"post to a channel when a webhook request is received\" flow.",
+};
 
 export function RecipientFields({
   draft,
@@ -56,10 +67,15 @@ export function RecipientFields({
         <select
           className="admin-select"
           value={draft.channel}
-          onChange={(e) => onChange({ ...draft, channel: e.target.value === "webhook" ? "webhook" : "email" })}
+          onChange={(e) =>
+            onChange({ ...draft, channel: CHANNELS.find((c) => c.value === e.target.value)?.value ?? "email" })
+          }
         >
-          <option value="email">Email</option>
-          <option value="webhook">Webhook</option>
+          {CHANNELS.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
         </select>
       </label>
       {draft.channel === "email" ? (
@@ -75,26 +91,32 @@ export function RecipientFields({
       ) : (
         <>
           <Field
-            label={`Recipient ${n} webhook URL`}
+            label={`Recipient ${n} ${draft.channel === "webhook" ? "webhook" : draft.channel === "ntfy" ? "ntfy topic" : "Teams workflow"} URL`}
             type="url"
             value={draft.url}
             onChange={(v) => onChange({ ...draft, url: v })}
             autoComplete="off"
             maxLength={4096}
             required={false}
-            hint="Must be an https address. The server also checks that it is a public endpoint."
+            hint={URL_HINT[draft.channel]}
           />
-          <Field
-            label={`Recipient ${n} webhook secret (optional)`}
-            type="password"
-            value={draft.secret}
-            onChange={(v) => onChange({ ...draft, secret: v })}
-            autoComplete="new-password"
-            name={`webhook-secret-${n}`}
-            maxLength={256}
-            required={false}
-            hint="Leave blank to generate. 16 to 256 characters. Shown once after you save."
-          />
+          {draft.channel !== "teams" && (
+            <Field
+              label={`Recipient ${n} ${draft.channel === "ntfy" ? "ntfy access token" : "webhook secret"} (optional)`}
+              type="password"
+              value={draft.secret}
+              onChange={(v) => onChange({ ...draft, secret: v })}
+              autoComplete="new-password"
+              name={`webhook-secret-${n}`}
+              maxLength={256}
+              required={false}
+              hint={
+                draft.channel === "ntfy"
+                  ? "Only for protected topics. Sent as a Bearer token; never shown again."
+                  : "Leave blank to generate. 16 to 256 characters. Shown once after you save."
+              }
+            />
+          )}
         </>
       )}
     </>

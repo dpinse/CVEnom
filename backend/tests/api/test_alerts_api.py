@@ -472,3 +472,33 @@ async def test_control_chars_in_name_422(ctx):
         rid = (await c.post("/api/alerts/rules", json=email_rule(), headers=admin)).json()["id"]
         r = await c.patch(f"/api/alerts/rules/{rid}", json={"name": chr(0).join("ab")}, headers=admin)
         assert r.status_code == 422
+
+
+async def test_ntfy_token_stored_never_echoed(ctx):
+    app, admin, member, db = ctx
+    token = "tk_" + "a" * 29
+    async with client(app) as c:
+        r = await c.post("/api/alerts/rules", headers=admin, json={
+            "name": "n", "kind": "kev_added",
+            "recipients": [{"channel": "ntfy", "url": "https://ntfy.sh/cvenom-x", "secret": token},
+                           {"channel": "ntfy", "url": "https://ntfy.sh/cvenom-y"}]})
+        assert r.status_code == 201
+        assert token not in r.text
+        assert [set(x) for x in r.json()["recipients"]] == [{"id", "channel", "url_masked"}] * 2
+    rows = db.scalars(select(AlertRecipient).order_by(AlertRecipient.id)).all()
+    assert [x.channel for x in rows] == ["ntfy", "ntfy"]
+    assert secretbox.decrypt(rows[0].webhook_secret_enc) == token.encode()
+    assert rows[1].webhook_secret_enc is None  # no token generated
+
+
+async def test_teams_takes_no_secret(ctx):
+    app, admin, member, db = ctx
+    async with client(app) as c:
+        r = await c.post("/api/alerts/rules", headers=admin, json=hook_rule() | {
+            "recipients": [{"channel": "teams", "url": URL, "secret": "s" * 20}]})
+        assert r.status_code == 422
+        r = await c.post("/api/alerts/rules", headers=admin, json={
+            "name": "t", "kind": "kev_added", "recipients": [{"channel": "teams", "url": URL}]})
+        assert r.status_code == 201 and "secret" not in r.json()["recipients"][0]
+    row = db.scalars(select(AlertRecipient)).one()
+    assert row.channel == "teams" and row.webhook_secret_enc is None
