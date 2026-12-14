@@ -189,9 +189,9 @@ network subnet, also change `set_real_ip_from` in `frontend/nginx.conf`.
 
 **(d) Verify.**
 
-1. Confirm the gateway: `docker network inspect deploy_cvenom --format '{{(index .IPAM.Config 0).Gateway}}'`
-   (the network is `<project>_cvenom`; the project name is `deploy` unless you pass `-p`). It
-   should print `172.28.0.1`.
+1. Confirm the gateway: `docker network inspect cvenom_cvenom --format '{{(index .IPAM.Config 0).Gateway}}'`
+   (the project name is pinned to `cvenom` in `docker-compose.prod.yml`). It should print
+   `172.28.0.1`.
 2. Request `/api/health` through the tunnel or proxy, then read the api access log. uvicorn logs
    access by default, so no rebuild is needed:
 

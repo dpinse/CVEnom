@@ -43,6 +43,11 @@ def test_services_present(compose):
     )
 
 
+def test_project_name_pinned(compose):
+    # Volume names derive from it; following the folder name would orphan the data volumes.
+    assert compose["name"] == "cvenom"
+
+
 def test_postgres_redis_publish_no_ports(compose):
     assert "ports" not in compose["services"]["postgres"]
     assert "ports" not in compose["services"]["redis"]
