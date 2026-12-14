@@ -5,8 +5,11 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
+from sqlalchemy import select
+
 from cvenom.collectors import base
 from cvenom.collectors.base import Collector, CollectorResult, http_get_json, register
+from cvenom.models import Cve
 from cvenom.schemas import NormalizedCve
 
 log = logging.getLogger(__name__)
@@ -41,7 +44,16 @@ class EpssCollector(Collector):
     # Updates existing CVE rows only; never creates new ones.
     enrich_only = True
 
+    @classmethod
+    def prepare(cls, session, state: dict) -> None:
+        """The ids of the CVEs we track: EPSS only updates those, so fetch keeps only their rows
+        instead of the whole feed (~400k). Not persisted: fetch pops it."""
+        state["tracked_ids"] = list(session.scalars(select(Cve.cve_id)))
+
     async def fetch(self, since: datetime | None = None) -> list[dict]:
+        tracked = self.state.pop("tracked_ids", None)
+        tracked = set(tracked) if tracked is not None else None  # None: keep every row (no prepare)
+        self._score_date = None
         pages: list[dict] = []
         offset = 0
         while True:
@@ -49,7 +61,7 @@ class EpssCollector(Collector):
                 await _sleep(PAGE_DELAY)
             page = await http_get_json(EPSS_URL, params={"limit": PAGE_SIZE, "offset": offset})
             if not pages:
-                score_date = _score_date([page])
+                score_date = self._score_date = _score_date([page])
                 if (
                     score_date is not None
                     and score_date == self.state.get("score_date")
@@ -59,8 +71,11 @@ class EpssCollector(Collector):
                     # created since our last run, so nothing new to apply.
                     log.info("epss: score date %s and cve count unchanged; skipping download", score_date)
                     return []
-            pages.append(page)
             data = page.get("data") or []
+            if tracked is not None and isinstance(data, list):
+                # Drop untracked rows now, page by page: holding the whole feed is what costs memory.
+                page = {**page, "data": [r for r in data if isinstance(r, dict) and r.get("cve") in tracked]}
+            pages.append(page)
             if not data:
                 break
             offset += len(data)
@@ -91,7 +106,8 @@ class EpssCollector(Collector):
                     )
                 except (AttributeError, KeyError, TypeError, ValueError):  # incl. ValidationError
                     log.warning("epss: skipping malformed record %r", cve_id)
-        score_date = _score_date(raw)
+        # From fetch's unfiltered first page: filtering may have left no dated record in raw.
+        score_date = getattr(self, "_score_date", None) or _score_date(raw)
         if score_date is not None:
             self.state["score_date"] = score_date
             self.state["last_cve_count"] = self.state.get("cve_count")
