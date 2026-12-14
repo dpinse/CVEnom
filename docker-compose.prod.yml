@@ -9,8 +9,9 @@
 # share one tag). To build locally instead, see docs/deploy.md ("Run a local build").
 
 # Pinned: volume and network names start with the project name, so it must not follow the
-# checkout's folder name (a different folder would start on new, empty volumes).
-name: cvenom
+# checkout's folder name (a different folder would start on new, empty volumes). Not "cvenom":
+# the old root docker-compose.yml (dev Postgres) used that project name and the same volume names.
+name: cvenom-prod
 
 x-logging: &logging
   driver: json-file
@@ -117,10 +118,11 @@ services:
       # libpq reads this: no public query may hold a pooled DB connection past 5 s (api only;
       # workers and migrations keep the default).
       PGOPTIONS: "-c statement_timeout=5s"
-      # Trusted hops, right to left: nginx (172.28.0.10, the TCP peer) then the bridge gateway
-      # 172.28.0.1 (what nginx sees when cloudflared on the host connects to 127.0.0.1:8080).
-      # No ports are published: the api is reachable only through nginx.
-      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.28.0.1,172.28.0.10}
+      # Trusted hops, right to left: nginx (172.28.0.10, the TCP peer), then the proxy in front of
+      # it: the bridge gateway 172.28.0.1 (a proxy on the host, through 127.0.0.1:8080) or
+      # 172.28.0.2 (a proxy container on this network). No ports are published: the api is
+      # reachable only through nginx.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.28.0.1,172.28.0.2,172.28.0.10}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -261,6 +263,9 @@ networks:
       config:
         - subnet: 172.28.0.0/24
           gateway: 172.28.0.1
+          # Automatic addresses come from .128 up, so the fixed ones below it are never taken:
+          # .2 is reserved for a reverse-proxy container (trusted by nginx and the api), .10 nginx.
+          ip_range: 172.28.0.128/25
 
 volumes:
   pgdata:

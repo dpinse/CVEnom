@@ -99,6 +99,7 @@ describe("nginx.conf", () => {
     expect(conf).toContain("proxy_buffering off;");
     expect(conf).toContain("client_max_body_size 64k;");
     expect(conf).toContain("set_real_ip_from 172.28.0.1;");
+    expect(conf).toContain("set_real_ip_from 172.28.0.2;");
     expect(conf).toContain("real_ip_recursive on;");
     expect(conf).toMatch(/limit_req zone=\w+ burst=40/);
     // limit_req covers /api/ and the websocket only, never static files
@@ -119,6 +120,7 @@ describe("nginx.conf", () => {
     // X-Forwarded-Proto passes through only from the trusted gateway and only as exactly http/https
     expect(conf).toContain('"172.28.0.1:http"');
     expect(conf).toContain('"172.28.0.1:https"');
+    expect(conf).toContain('"172.28.0.2:https"');
     expect(conf).toMatch(/default\s+\$scheme;/);
     expect(conf.match(/proxy_set_header X-Forwarded-Proto \$xfp_to_api;/g)).toHaveLength(2);
     expect(conf).not.toContain("interest-cohort");

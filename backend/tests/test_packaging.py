@@ -45,7 +45,7 @@ def test_services_present(compose):
 
 def test_project_name_pinned(compose):
     # Volume names derive from it; following the folder name would orphan the data volumes.
-    assert compose["name"] == "cvenom"
+    assert compose["name"] == "cvenom-prod"
 
 
 def test_postgres_redis_publish_no_ports(compose):
@@ -209,16 +209,20 @@ GATEWAY = "172.28.0.1"
 def test_network_pinned_and_attached(compose):
     cfg = compose["networks"]["cvenom"]["ipam"]["config"][0]
     assert cfg["subnet"] == "172.28.0.0/24" and cfg["gateway"] == GATEWAY
+    # Dynamic addresses stay above the fixed ones, so nothing else can take PROXY_IP or NGINX_IP.
+    assert cfg["ip_range"] == "172.28.0.128/25"
     for name, svc in compose["services"].items():
         assert "cvenom" in svc["networks"], name
 
 
 NGINX_IP = "172.28.0.10"
+PROXY_IP = "172.28.0.2"  # reserved for a reverse-proxy container on the cvenom network
 
 
-def test_forwarded_allow_ips_defaults_to_gateway_and_nginx(compose):
+def test_forwarded_allow_ips_defaults_to_gateway_proxy_and_nginx(compose):
     env = compose["services"]["api"]["environment"]
-    assert env["FORWARDED_ALLOW_IPS"] == "${FORWARDED_ALLOW_IPS:-" + GATEWAY + "," + NGINX_IP + "}"
+    hops = ",".join((GATEWAY, PROXY_IP, NGINX_IP))
+    assert env["FORWARDED_ALLOW_IPS"] == "${FORWARDED_ALLOW_IPS:-" + hops + "}"
 
 
 def test_api_caps_statement_time_and_workers_do_not(compose):
@@ -226,10 +230,10 @@ def test_api_caps_statement_time_and_workers_do_not(compose):
     assert "PGOPTIONS" not in (compose["services"]["worker"].get("environment") or {})
 
 
-def test_env_example_trusted_proxy_cidrs_has_gateway_and_nginx():
+def test_env_example_trusted_proxy_cidrs_has_gateway_proxy_and_nginx():
     m = re.search(r"(?m)^TRUSTED_PROXY_CIDRS=(.*)$", ENV_EXAMPLE.read_text())
     assert m
-    assert m.group(1) == """'["172.28.0.1/32","172.28.0.10/32"]'"""
+    assert m.group(1) == """'["172.28.0.1/32","172.28.0.2/32","172.28.0.10/32"]'"""
 
 
 def test_frontend_service_hardened_and_pinned(compose):
