@@ -8,6 +8,10 @@
 # Images are the published GHCR releases; set CVENOM_VERSION in .env to upgrade (both images
 # share one tag). To build locally instead, see docs/deploy.md ("Run a local build").
 
+# Pinned: volume and network names start with the project name, so it must not follow the
+# checkout's folder name (a different folder would start on new, empty volumes).
+name: cvenom
+
 x-logging: &logging
   driver: json-file
   options:
