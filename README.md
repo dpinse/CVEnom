@@ -134,3 +134,7 @@ images. Commits to `main` publish rolling images to GHCR, and `v*` tags publish 
 ## Roadmap
 
 Planned and parked ideas, such as breach-catalog monitoring, per-user watch terms and more alert channels, are in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+
+## License
+
+Copyright (C) 2026 Dylan Pinsonneault. Licensed under the [GNU Affero General Public License v3.0](LICENSE): if you run a modified version as a network service, you must offer its users the source of your changes. Data pulled from the feeds above stays under each source's own terms (for example, MaxMind GeoLite2 has its own license).
