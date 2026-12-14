@@ -54,7 +54,7 @@ browser ──► nginx (frontend container, :8080)
 
 - **Backend** (`backend/`): Python 3.12+, FastAPI, SQLAlchemy and Alembic, Celery, Postgres and Redis.
 - **Frontend** (`frontend/`): React, TypeScript, Vite, TanStack Query and MapLibre GL, served by an unprivileged nginx with a strict Content-Security-Policy.
-- **Deployment** (`deploy/`): Docker Compose. nginx is the only container with a published port; the api, Postgres and Redis sit on an internal network.
+- **Deployment** (`docker-compose.prod.yml`, `deploy/postgres-init/`): Docker Compose. nginx is the only container with a published port; the api, Postgres and Redis sit on an internal network.
 
 ## Quick start (Docker)
 
@@ -65,11 +65,11 @@ cp .env.example .env
 # Fill in POSTGRES_PASSWORD, APP_DB_PASSWORD and REDIS_PASSWORD (openssl rand -hex 24),
 # SECRETS_KEY (openssl rand -base64 32), and any API keys you have.
 
-docker compose --env-file ./.env -f deploy/docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml up -d
 
 # Create the first admin. The password comes from your shell, never from .env.
 export ADMIN_PASSWORD='a-long-passphrase'
-docker compose --env-file ./.env -f deploy/docker-compose.prod.yml run --rm -e ADMIN_PASSWORD api create-admin --email you@example.com
+docker compose -f docker-compose.prod.yml run --rm -e ADMIN_PASSWORD api create-admin --email you@example.com
 ```
 
 Open `http://localhost:8080`, sign in, and enroll an authenticator app when prompted. Other users can be invited from **Admin → Invites**. Collectors run on their own schedules, so the radar fills in over the first couple of hours:
