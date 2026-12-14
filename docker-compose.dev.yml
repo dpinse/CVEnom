@@ -2,8 +2,8 @@
 #   cp .env.dev.example .env.dev
 #   docker compose -f docker-compose.dev.yml up --build
 # Open http://127.0.0.1:5173 (Vite HMR). API: http://127.0.0.1:8000. Every published port is
-# bound to 127.0.0.1. The plain docker-compose.yml (postgres + redis only, for host-side
-# backend tests) is separate and unchanged.
+# bound to 127.0.0.1. For host-side backend tests, start only the databases (.env.dev must exist):
+#   docker compose -f docker-compose.dev.yml up -d postgres redis
 name: cvenom-dev
 
 x-backend: &backend
