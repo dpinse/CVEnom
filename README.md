@@ -81,10 +81,11 @@ Open `http://localhost:8080`, sign in, and enroll an authenticator app when prom
 
 ## Local development
 
-Postgres and Redis for development come from the root `docker-compose.yml`:
+Postgres and Redis for development come from `docker-compose.dev.yml` (only those two services):
 
 ```sh
-docker compose up -d                      # postgres + redis on localhost
+cp .env.dev.example .env.dev               # once; compose needs the file to exist
+docker compose -f docker-compose.dev.yml up -d postgres redis   # on localhost
 
 cd backend
 python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\Activate.ps1
