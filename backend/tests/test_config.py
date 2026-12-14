@@ -136,3 +136,12 @@ def test_cors_origins_normalised():
                                "https://c.com:8443"], _env_file=None)
     assert s.cors_origins == ["https://app.example.com", "https://a.com", "http://b.com",
                               "https://c.com:8443"]
+
+
+def test_backfill_default_covers_the_longest_radar_range():
+    # NVD's first run must reach back at least as far as any range the radar can show.
+    from cvenom.config import Settings
+    from cvenom.ranges import RANGE_DAYS
+
+    s = Settings(database_url="postgresql://x", redis_url="redis://y", _env_file=None)
+    assert s.backfill_days == 30 and s.backfill_days >= max(RANGE_DAYS.values())
