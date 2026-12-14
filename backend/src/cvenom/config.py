@@ -22,7 +22,9 @@ class Settings(BaseSettings):
     loud_window_hours: int = 72
     likely_window_days: int = 30
     velocity_window_days: int = 30
-    backfill_days: int = 90
+    # How far back NVD's first run looks (later runs fetch only what changed). 30 covers the
+    # radar's longest range; older tracked CVEs still get NVD data through the per-id backfill.
+    backfill_days: int = 30
     # KEV/VulnCheck: alert only for entries whose own add date is this recent.
     kev_alert_max_age_days: int = 14
     geo_retention_days: int = 30
