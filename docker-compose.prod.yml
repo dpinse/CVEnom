@@ -1,30 +1,92 @@
 # Production stack. Run from the repo root:
-#   docker compose --env-file ./.env -f deploy/docker-compose.prod.yml up -d
-# The project directory is deploy/, so --env-file is required for the root .env to be
-# used for `${VAR:?}` interpolation (which aborts if a value is unset).
-# Secrets come from ../.env (copy .env.example). The app containers receive the whole
-# file via env_file, so the infrastructure passwords are blanked in `environment`
-# below: the app only needs them inside DATABASE_URL / REDIS_URL.
+#   docker compose -f docker-compose.prod.yml up -d
+# Compose reads .env from this file's directory for `${VAR:?}` interpolation (which aborts if
+# a value is unset), so keep this file next to .env (copy .env.example).
+# No container gets the whole .env: each gets only the variables listed for it below. The
+# infrastructure passwords reach the app only inside DATABASE_URL / REDIS_URL, and the data
+# source API keys only the worker. A new setting must be added here too (test_packaging checks).
 # Images are the published GHCR releases; set CVENOM_VERSION in .env to upgrade (both images
 # share one tag). To build locally instead, see docs/deploy.md ("Run a local build").
-x-app: &app
-  image: ghcr.io/dpinse/cvenom-backend:${CVENOM_VERSION:-2026.12.2}
-  env_file: ../.env
-  environment:
-    DATABASE_URL: postgresql+psycopg://cvenom_app:${APP_DB_PASSWORD:?}@postgres:5432/cvenom
-    REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
-    GEOIP_DIR: /data/geoip
-    REQUIRE_SECRETS_KEY: "true"
-    POSTGRES_PASSWORD: ""
-    APP_DB_PASSWORD: ""
-    REDIS_PASSWORD: ""
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Every container's environment. migrate and beat need only the connections.
+x-env-db: &env-db
+  DATABASE_URL: postgresql+psycopg://cvenom_app:${APP_DB_PASSWORD:?}@postgres:5432/cvenom
+  REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
+  REQUIRE_SECRETS_KEY: "true"
+
+# api and worker. Unset values arrive empty, which the app treats as "use the default".
+x-env-app: &env-app
+  <<: *env-db
+  SECRETS_KEY: ${SECRETS_KEY:?}
+  GEOIP_DIR: /data/geoip
+  PUBLIC_READ: ${PUBLIC_READ:-}
+  API_DOCS: ${API_DOCS:-}
+  CORS_ORIGINS: ${CORS_ORIGINS:-}
+  TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
+  TRUST_CF_CONNECTING_IP: ${TRUST_CF_CONNECTING_IP:-}
+  JWT_ISSUER: ${JWT_ISSUER:-}
+  JWT_AUDIENCE: ${JWT_AUDIENCE:-}
+  ACCESS_TTL_MINUTES: ${ACCESS_TTL_MINUTES:-}
+  REFRESH_TTL_DAYS: ${REFRESH_TTL_DAYS:-}
+  JWT_ROTATION_DAYS: ${JWT_ROTATION_DAYS:-}
+  MAX_BODY_BYTES: ${MAX_BODY_BYTES:-}
+  RATE_ANON_PER_MIN: ${RATE_ANON_PER_MIN:-}
+  RATE_AUTHED_PER_MIN: ${RATE_AUTHED_PER_MIN:-}
+  RATE_ALERT_TEST_PER_MIN: ${RATE_ALERT_TEST_PER_MIN:-}
+  RATE_LOGIN_PER_15MIN_IP: ${RATE_LOGIN_PER_15MIN_IP:-}
+  RATE_LOGIN_PER_15MIN_EMAIL: ${RATE_LOGIN_PER_15MIN_EMAIL:-}
+  RATE_MFA_PER_15MIN_USER: ${RATE_MFA_PER_15MIN_USER:-}
+  RATE_MFA_PER_15MIN_IP: ${RATE_MFA_PER_15MIN_IP:-}
+  # The api sends alert test messages, the worker the real ones.
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM_ADDR: ${SMTP_FROM_ADDR:-}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-}
+  EPSS_PERCENTILE_THRESHOLD: ${EPSS_PERCENTILE_THRESHOLD:-}
+  FRESH_CVSS_FLOOR: ${FRESH_CVSS_FLOOR:-}
+  FRESH_WINDOW_HOURS: ${FRESH_WINDOW_HOURS:-}
+  LOUD_WINDOW_HOURS: ${LOUD_WINDOW_HOURS:-}
+  LIKELY_WINDOW_DAYS: ${LIKELY_WINDOW_DAYS:-}
+  VELOCITY_WINDOW_DAYS: ${VELOCITY_WINDOW_DAYS:-}
+  BACKFILL_DAYS: ${BACKFILL_DAYS:-}
+  KEV_ALERT_MAX_AGE_DAYS: ${KEV_ALERT_MAX_AGE_DAYS:-}
+  GEO_RETENTION_DAYS: ${GEO_RETENTION_DAYS:-}
+  INDICATOR_RETENTION_DAYS: ${INDICATOR_RETENTION_DAYS:-}
+  ACTOR_RELINK_DAYS: ${ACTOR_RELINK_DAYS:-}
+
+# Collectors and GeoIP run only in the worker; the internet-facing api never holds these.
+x-env-sources: &env-sources
+  NVD_API_KEY: ${NVD_API_KEY:-}
+  VULNCHECK_API_TOKEN: ${VULNCHECK_API_TOKEN:-}
+  GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+  MAXMIND_ACCOUNT_ID: ${MAXMIND_ACCOUNT_ID:-}
+  MAXMIND_LICENSE_KEY: ${MAXMIND_LICENSE_KEY:-}
+  RANSOMWARE_LIVE_API_KEY: ${RANSOMWARE_LIVE_API_KEY:-}
+  CF_RADAR_TOKEN: ${CF_RADAR_TOKEN:-}
+  ABUSECH_AUTH_KEY: ${ABUSECH_AUTH_KEY:-}
+
+x-hardening: &hardening
   read_only: true
-  tmpfs:
-    - /tmp
   cap_drop:
     - ALL
   security_opt:
     - "no-new-privileges:true"
+  logging: *logging
+
+x-app: &app
+  <<: *hardening
+  image: ghcr.io/dpinse/cvenom-backend:${CVENOM_VERSION:-2026.12.2}
+  environment: *env-db
+  tmpfs:
+    - /tmp
   user: "10001:10001"
   networks:
     - cvenom
@@ -34,6 +96,8 @@ services:
     <<: *app
     command: ["migrate"]
     restart: "no"
+    mem_limit: 512m
+    pids_limit: 64
     depends_on:
       postgres:
         condition: service_healthy
@@ -42,18 +106,13 @@ services:
     <<: *app
     command: ["api"]
     restart: unless-stopped
+    mem_limit: 768m
+    pids_limit: 256
     environment:
-      DATABASE_URL: postgresql+psycopg://cvenom_app:${APP_DB_PASSWORD:?}@postgres:5432/cvenom
-      REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
-      GEOIP_DIR: /data/geoip
-      REQUIRE_SECRETS_KEY: "true"
+      <<: *env-app
       # libpq reads this: no public query may hold a pooled DB connection past 5 s (api only;
       # workers and migrations keep the default).
       PGOPTIONS: "-c statement_timeout=5s"
-      # Merge keys are shallow: this block replaces x-app's environment, so repeat the blanks.
-      POSTGRES_PASSWORD: ""
-      APP_DB_PASSWORD: ""
-      REDIS_PASSWORD: ""
       # Trusted hops, right to left: nginx (172.28.0.10, the TCP peer) then the bridge gateway
       # 172.28.0.1 (what nginx sees when cloudflared on the host connects to 127.0.0.1:8080).
       # No ports are published: the api is reachable only through nginx.
@@ -76,6 +135,11 @@ services:
     <<: *app
     command: ["worker"]
     restart: unless-stopped
+    mem_limit: 1g
+    pids_limit: 256
+    environment:
+      <<: [*env-app, *env-sources]
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
     volumes:
       - geoip:/data/geoip
     depends_on:
@@ -95,6 +159,8 @@ services:
     <<: *app
     command: ["beat"]
     restart: unless-stopped
+    mem_limit: 256m
+    pids_limit: 64
     # Beat serves no HTTP and answers no remote control; the image's api HEALTHCHECK would
     # mark it unhealthy forever. It is supervised by restart: unless-stopped instead.
     healthcheck:
@@ -106,8 +172,17 @@ services:
         condition: service_healthy
 
   postgres:
+    <<: *hardening
     image: postgres:16
     restart: unless-stopped
+    # Run as the image's postgres user: the entrypoint then needs no root to chown and drop
+    # privileges, so no capabilities at all. The named volume is already owned by this user.
+    user: postgres
+    mem_limit: 1g
+    pids_limit: 256
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=999,gid=999
     networks:
       - cvenom
     environment:
@@ -117,7 +192,7 @@ services:
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+      - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d cvenom"]
       interval: 5s
@@ -125,8 +200,14 @@ services:
       retries: 10
 
   redis:
+    <<: *hardening
     image: redis:7
     restart: unless-stopped
+    # As for postgres: the image's redis user, so no capabilities are needed.
+    user: redis
+    # maxmemory 256mb plus headroom for the AOF rewrite fork.
+    mem_limit: 512m
+    pids_limit: 64
     networks:
       - cvenom
     # volatile-ttl evicts only keys with a TTL, shortest first: 30 s cache entries
@@ -144,8 +225,11 @@ services:
       retries: 10
 
   frontend:
+    <<: *hardening
     image: ghcr.io/dpinse/cvenom-frontend:${CVENOM_VERSION:-2026.12.2}
     restart: unless-stopped
+    mem_limit: 128m
+    pids_limit: 64
     # Unprivileged nginx (uid 101): static SPA, strict CSP, same-origin proxy for /api and the
     # WebSocket. The only published port; loopback only, for cloudflared / a host proxy.
     ports:
@@ -156,15 +240,10 @@ services:
     depends_on:
       api:
         condition: service_started
-    read_only: true
     # nginx-unprivileged writes its pid to /tmp and its temp/cache files under /var/cache/nginx
     tmpfs:
       - /tmp
       - /var/cache/nginx
-    cap_drop:
-      - ALL
-    security_opt:
-      - "no-new-privileges:true"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 30s

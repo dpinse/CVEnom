@@ -54,6 +54,15 @@ def test_empty_secret_env_means_disabled(monkeypatch):
         assert getattr(s, name) is None, name
 
 
+def test_empty_env_means_default(monkeypatch):
+    from cvenom.config import Settings
+
+    for k in ("FRESH_WINDOW_HOURS", "PUBLIC_READ", "CORS_ORIGINS", "SMTP_HOST"):
+        monkeypatch.setenv(k, "")
+    s = Settings(database_url="postgresql://x", redis_url="redis://y", _env_file=None)
+    assert (s.fresh_window_hours, s.public_read, s.cors_origins, s.smtp_host) == (48, True, [], None)
+
+
 def test_new_setting_defaults():
     from cvenom.config import Settings
 
