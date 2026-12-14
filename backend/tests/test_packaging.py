@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-COMPOSE = ROOT / "deploy" / "docker-compose.prod.yml"
+COMPOSE = ROOT / "docker-compose.prod.yml"
 DOCKERFILE = ROOT / "backend" / "Dockerfile"
 LOCK = ROOT / "backend" / "requirements.lock"
 ENTRYPOINT = ROOT / "backend" / "docker-entrypoint.sh"
@@ -60,8 +60,8 @@ def test_only_frontend_publishes_loopback(compose):
 def test_no_literal_secrets_in_compose(compose):
     for key, value, path in _walk(compose):
         if SECRET_KEY_RE.search(key) and isinstance(value, str) and key not in NOT_SECRETS:
-            # "" blanks a value env_file would otherwise inject (see M-e).
-            assert value == "" or REF_RE.fullmatch(value), (path, value)
+            # A required reference, or an optional pass-through of the same-named .env value.
+            assert REF_RE.fullmatch(value) or value == "${%s:-}" % key, (path, value)
     text = COMPOSE.read_text()
     for var in ("POSTGRES_PASSWORD", "APP_DB_PASSWORD", "REDIS_PASSWORD"):
         for m in re.finditer(r"\$\{" + var + r"(.*?)\}", text):
@@ -104,7 +104,7 @@ def test_worker_and_beat_do_not_inherit_the_api_healthcheck(compose):
 def test_postgres_init_env_and_mounts(compose):
     pg = compose["services"]["postgres"]
     assert "${APP_DB_PASSWORD:?" in pg["environment"]["APP_DB_PASSWORD"]
-    assert "./postgres-init:/docker-entrypoint-initdb.d:ro" in pg["volumes"]
+    assert "./deploy/postgres-init:/docker-entrypoint-initdb.d:ro" in pg["volumes"]
 
 
 def test_dockerfile_nonroot_and_hashes():
@@ -346,11 +346,48 @@ BLANKED = ("POSTGRES_PASSWORD", "APP_DB_PASSWORD", "REDIS_PASSWORD")
 
 @pytest.mark.parametrize("svc", APP_SERVICES)
 def test_app_services_do_not_receive_infra_passwords(compose, svc):
-    # M-e: env_file passes the whole .env; the internet-facing app containers must not
-    # hold the Postgres superuser or Redis password (REDIS_URL already embeds the latter).
+    # M-e: no app container gets the whole .env, so none holds the Postgres superuser or
+    # Redis password (REDIS_URL already embeds the latter).
+    assert "env_file" not in compose["services"][svc]
     env = compose["services"][svc]["environment"]
     for key in BLANKED:
-        assert env[key] == "", (svc, key)
+        assert key not in env, (svc, key)
+
+
+SOURCE_KEYS = {
+    "NVD_API_KEY", "VULNCHECK_API_TOKEN", "GITHUB_TOKEN", "MAXMIND_ACCOUNT_ID",
+    "MAXMIND_LICENSE_KEY", "RANSOMWARE_LIVE_API_KEY", "CF_RADAR_TOKEN", "ABUSECH_AUTH_KEY",
+}
+
+
+def test_each_service_gets_only_the_settings_it_needs(compose):
+    from cvenom.config import Settings
+
+    settings = {name.upper() for name in Settings.model_fields}
+    env = {svc: set(compose["services"][svc]["environment"]) for svc in APP_SERVICES}
+    # Without env_file a setting missing here silently falls back to its default.
+    assert settings <= env["worker"], settings - env["worker"]
+    assert SOURCE_KEYS <= settings
+    assert not env["api"] & SOURCE_KEYS  # the internet-facing api holds no data-source keys
+    assert settings - SOURCE_KEYS <= env["api"]
+    for svc in ("migrate", "beat"):
+        assert env[svc] == {"DATABASE_URL", "REDIS_URL", "REQUIRE_SECRETS_KEY"}, svc
+
+
+@pytest.mark.parametrize("svc", ("postgres", "redis", "frontend"))
+def test_infra_service_hardening(compose, svc):
+    s = compose["services"][svc]
+    assert s["read_only"] is True
+    assert s["cap_drop"] == ["ALL"]
+    assert "cap_add" not in s
+    assert "no-new-privileges:true" in s["security_opt"]
+
+
+def test_every_service_has_limits_and_log_rotation(compose):
+    for name, s in compose["services"].items():
+        assert s["mem_limit"] and s["pids_limit"], name
+        assert s["logging"]["driver"] == "json-file", name
+        assert s["logging"]["options"]["max-size"], name
 
 
 def test_env_example_has_no_admin_password():
@@ -362,10 +399,10 @@ def _compose_commands(text):
 
 
 @pytest.mark.parametrize("path", [DEPLOY_MD, COMPOSE])
-def test_every_compose_command_passes_root_env_file(path):
-    # The project directory is deploy/, so without --env-file the root .env is not
-    # used for ${VAR:?} interpolation and the first-run command fails.
+def test_every_compose_command_targets_prod_compose(path):
+    # The compose file sits next to .env, so compose reads it for ${VAR:?} interpolation.
+    assert COMPOSE.parent == ENV_EXAMPLE.parent
     cmds = _compose_commands(path.read_text())
     assert cmds, path
     for line in cmds:
-        assert "docker compose --env-file ./.env -f deploy/docker-compose.prod.yml" in line, line
+        assert "docker compose -f docker-compose.prod.yml" in line, line
