@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-FROM node:26.13.0-slim AS build
+# The build output is static files, so build natively rather than under QEMU emulation.
+FROM --platform=$BUILDPLATFORM node:26.13.0-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
