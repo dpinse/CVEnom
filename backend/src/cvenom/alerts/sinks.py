@@ -1,4 +1,4 @@
-"""Delivery sink protocol shared by the dispatcher and the email/webhook sinks."""
+"""Delivery sink protocol shared by the dispatcher and the email/webhook/ntfy/teams sinks."""
 
 from __future__ import annotations
 
@@ -34,4 +34,5 @@ def build_sinks() -> dict[str, Sink]:
     from cvenom.alerts.email import EmailSink
     from cvenom.alerts.webhook import WebhookSink
 
-    return {"email": EmailSink(), "webhook": WebhookSink()}
+    return {"email": EmailSink(), "webhook": WebhookSink(),
+            "ntfy": WebhookSink(fmt="ntfy"), "teams": WebhookSink(fmt="teams")}

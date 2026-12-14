@@ -359,6 +359,8 @@ export interface TokenIssued {
 
 // ---- alerts -------------------------------------------------------------
 export type RuleKind = "kev_added" | "cvss_min" | "epss_min" | "keyword";
+export type HookChannel = "webhook" | "ntfy" | "teams";
+export type Channel = "email" | HookChannel;
 export interface EmailRecipient {
   id: number;
   channel: "email";
@@ -366,7 +368,7 @@ export interface EmailRecipient {
 }
 export interface WebhookRecipient {
   id: number;
-  channel: "webhook";
+  channel: HookChannel;
   url_masked?: string;
   /** present only in the response that created the recipient: shown once */
   secret?: string;
@@ -388,7 +390,7 @@ export interface AlertRule {
 /** The member-role view of a rule: the recipient list is never sent. */
 export type MemberAlertRule = Omit<AlertRule, "recipients">;
 export type RecipientIn =
-  { channel: "email"; email: string } | { channel: "webhook"; url: string; secret?: string | null };
+  { channel: "email"; email: string } | { channel: HookChannel; url: string; secret?: string | null };
 export interface RuleCreate {
   name: string;
   kind: RuleKind;
@@ -408,7 +410,7 @@ export interface Delivery {
   id: number;
   rule_id: number;
   recipient_id: number;
-  channel: "email" | "webhook";
+  channel: Channel;
   cve_id: string;
   status: DeliveryStatus;
   attempts: number;
@@ -426,7 +428,7 @@ export interface DeliveriesOut {
 /** POST /alerts/rules/{id}/test: one entry per recipient. */
 export interface TestSendResult {
   recipient_id: number;
-  channel: "email" | "webhook";
+  channel: Channel;
   ok: boolean;
   error: string | null;
 }

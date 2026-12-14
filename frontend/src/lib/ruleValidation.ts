@@ -1,4 +1,4 @@
-import type { RecipientIn, RuleKind } from "./types";
+import type { Channel, RecipientIn, RuleKind } from "./types";
 
 export const MAX_RECIPIENTS = 20;
 export const KIND_LABEL: Record<RuleKind, string> = {
@@ -18,14 +18,14 @@ export function hasControl(s: string): boolean {
 
 export interface RecipientDraft {
   key: number;
-  channel: "email" | "webhook";
+  channel: Channel;
   email: string;
   url: string;
   secret: string;
 }
 
 let nextKey = 1;
-export function newDraft(channel: "email" | "webhook" = "email"): RecipientDraft {
+export function newDraft(channel: Channel = "email"): RecipientDraft {
   return { key: nextKey++, channel, email: "", url: "", secret: "" };
 }
 
@@ -48,16 +48,19 @@ export function recipientProblem(d: RecipientDraft): string | null {
   if (raw.length > 4096 || u.protocol !== "https:") return "Webhook address must use https";
   if (u.username !== "" || u.password !== "") return "Webhook address must not contain a username or password";
   const s = d.secret;
-  if (s !== "" && (s.length < 16 || s.length > 256))
-    return "Webhook secret must be 16 to 256 characters (or leave blank to generate one)";
+  if (d.channel !== "teams" && s !== "" && (s.length < 16 || s.length > 256))
+    return d.channel === "ntfy"
+      ? "ntfy access token must be 16 to 256 characters (or leave blank)"
+      : "Webhook secret must be 16 to 256 characters (or leave blank to generate one)";
   return null;
 }
 
 export function toRecipientIn(d: RecipientDraft): RecipientIn {
   if (d.channel === "email") return { channel: "email", email: d.email.trim() };
-  return d.secret === ""
-    ? { channel: "webhook", url: d.url.trim() }
-    : { channel: "webhook", url: d.url.trim(), secret: d.secret };
+  // Teams Workflows URLs are self-signed: never send a (possibly stale, hidden) secret.
+  return d.secret === "" || d.channel === "teams"
+    ? { channel: d.channel, url: d.url.trim() }
+    : { channel: d.channel, url: d.url.trim(), secret: d.secret };
 }
 
 export function parseNumber(raw: string): number | null {

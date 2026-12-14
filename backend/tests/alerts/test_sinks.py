@@ -332,8 +332,9 @@ def test_email_smtp_error_exposes_type_only(monkeypatch):
 
 def test_build_sinks_registers_both():
     sinks = build_sinks()
-    assert set(sinks) == {"email", "webhook"}
+    assert set(sinks) == {"email", "webhook", "ntfy", "teams"}
     assert isinstance(sinks["email"], EmailSink) and isinstance(sinks["webhook"], WebhookSink)
+    assert sinks["ntfy"]._fmt == "ntfy" and sinks["teams"]._fmt == "teams"
 
 
 # ------------------------------------------ M-d: undecryptable credentials defer
@@ -489,3 +490,58 @@ def test_email_test_subject_is_marked_and_real_is_not(smtp):
     (test_msg, _), (real_msg, _) = smtp
     assert test_msg["Subject"] == "[CVEnom TEST] CVE-2099-0001 exploited in the wild"
     assert real_msg["Subject"] == "[CVEnom] CVE-2099-0001 exploited in the wild"
+
+
+# ------------------------------------------------------------- ntfy / teams
+
+
+def fmt_recipient(channel, url=URL, token=None):
+    return AlertRecipient(
+        channel=channel, webhook_url=secretbox.encrypt(url.encode()),
+        webhook_secret_enc=secretbox.encrypt(token.encode()) if token else None)
+
+
+def test_ntfy_posts_text_with_headers_and_token(monkeypatch):
+    dns(monkeypatch, PUBLIC_IP)
+    cap = Capture()
+    sink = WebhookSink(transport=httpx.MockTransport(cap), fmt="ntfy")
+    sink.send(None, make_cve(), make_rule("règle"), fmt_recipient("ntfy", token="tk_" + "z" * 29))
+    (req,) = cap.requests
+    assert req.url.host == PUBLIC_IP and req.url.path == PATH  # same SSRF pinning
+    assert req.headers["title"] == "CVEnom: CVE-2099-0001 exploited in the wild (CVSS 9.8)"
+    assert req.headers["priority"] == "high"
+    assert req.headers["authorization"] == "Bearer tk_" + "z" * 29
+    assert "x-cvenom-signature" not in req.headers
+    assert req.content.decode() == "Rule: règle\n\na <b> & c"
+
+
+def test_ntfy_without_token_and_long_summary(monkeypatch):
+    dns(monkeypatch, PUBLIC_IP)
+    cap = Capture()
+    sink = WebhookSink(transport=httpx.MockTransport(cap), fmt="ntfy")
+    sink.send(SimpleNamespace(is_test=True), make_cve(summary="é" * 2000), make_rule(),
+              fmt_recipient("ntfy"))
+    (req,) = cap.requests
+    assert "authorization" not in req.headers
+    assert req.headers["title"].startswith("CVEnom: [TEST] ")
+    assert len(req.content) <= webhook.NTFY_MAX_BYTES
+    req.content.decode()  # never cut mid-character
+
+
+def test_teams_posts_adaptive_card_without_markdown(monkeypatch):
+    dns(monkeypatch, PUBLIC_IP)
+    cap = Capture(status=202)
+    sink = WebhookSink(transport=httpx.MockTransport(cap), fmt="teams")
+    sink.send(None, make_cve(summary="[x](https://evil.example)"), make_rule(),
+              fmt_recipient("teams"))
+    (req,) = cap.requests
+    assert req.headers["content-type"] == "application/json"
+    assert "x-cvenom-signature" not in req.headers
+    body = json.loads(req.content)
+    (att,) = body["attachments"]
+    assert body["type"] == "message"
+    assert att["contentType"] == "application/vnd.microsoft.card.adaptive"
+    blocks = att["content"]["body"]
+    assert all(b["type"] == "RichTextBlock" for b in blocks)  # TextRun: no markdown links
+    assert blocks[-1]["inlines"][0]["text"] == "[x](https://evil.example)"
+    assert "CVE-2099-0001" in blocks[0]["inlines"][0]["text"]

@@ -423,7 +423,7 @@ class AlertRecipient(Base):
     webhook_secret_enc: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (
-        CheckConstraint("channel in ('email','webhook')", name="ck_alert_recipient_channel"),
+        CheckConstraint("channel in ('email','webhook','ntfy','teams')", name="ck_alert_recipient_channel"),
         Index("ix_alert_recipient_rule_id", "rule_id"),
     )
 
