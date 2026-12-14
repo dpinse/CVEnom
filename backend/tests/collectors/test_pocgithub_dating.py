@@ -25,8 +25,12 @@ def _url(cve_id: str) -> str:
 
 def test_prepare_queues_listed_cves_without_a_timeline_entry(db_session):
     link = [{"url": "https://github.com/a/b", "source": GH}]
-    for cve_id, pocs in [("CVE-2026-0001", link), ("CVE-2026-0002", link), ("CVE-2026-0003", [])]:
-        db_session.add(Cve(cve_id=cve_id, kev=False, poc_badge=bool(pocs), affected=[], summary="", pocs=pocs))
+    published = datetime(2026, 12, 8, tzinfo=UTC)
+    for cve_id, pocs, pub in [("CVE-2026-0001", link, published), ("CVE-2026-0002", link, published),
+                              ("CVE-2026-0003", [], published),
+                              ("CVE-2026-0004", link, None)]:  # not yet published by NVD: waits
+        db_session.add(Cve(cve_id=cve_id, kev=False, poc_badge=bool(pocs), affected=[], summary="", pocs=pocs,
+                           published=pub))
     db_session.flush()
     db_session.add(CveEvent(cve_id="CVE-2026-0002", kind="poc_published", source="Metasploit",
                             occurred_at=datetime(2026, 1, 1, tzinfo=UTC), detail={}))
@@ -34,6 +38,7 @@ def test_prepare_queues_listed_cves_without_a_timeline_entry(db_session):
     state: dict = {}
     PocInGithubCollector.prepare(db_session, state)
     assert state["date_ids"] == ["CVE-2026-0001"]  # 0002 has an entry, 0003 no GitHub links
+    assert state["date_published"] == {"CVE-2026-0001": datetime(2026, 12, 8, tzinfo=UTC)}
 
 
 @respx.mock
@@ -60,3 +65,26 @@ def test_dated_events_survive_an_unchanged_readme():
     c = PocInGithubCollector()
     c._dated = ["sentinel"]
     assert c.normalize(None).cve_events == ["sentinel"]
+
+
+@respx.mock
+async def test_dating_ignores_repos_far_older_than_the_cve():
+    # CVE-2026-142748: a Sentinel content repo from April, reused for the CVE published 2026-12-08.
+    respx.get(_url("CVE-2026-0001")).respond(json=[
+        {"html_url": "https://github.com/reused/sentinel", "created_at": "2026-04-18T13:51:47Z"},
+        {"html_url": "https://github.com/early/poc", "created_at": "2026-11-20T00:00:00Z"},  # within 30 days
+        {"html_url": "https://github.com/late/x", "created_at": "2026-12-09T04:36:22Z"},
+    ])
+    respx.get(_url("CVE-2026-0002")).respond(json=[
+        {"html_url": "https://github.com/reused/only", "created_at": "2025-01-01T00:00:00Z"},
+    ])
+    published = datetime(2026, 12, 8, tzinfo=UTC)
+    c = PocInGithubCollector(state={
+        "date_ids": ["CVE-2026-0001", "CVE-2026-0002"],
+        "date_published": {"CVE-2026-0001": published, "CVE-2026-0002": published},
+    })
+    await c._date_events()
+    [ev] = c._dated  # 0002 has only an implausible repo: no entry rather than a wrong date
+    assert (ev.occurred_at, ev.detail["url"]) == (datetime(2026, 11, 20, tzinfo=UTC), "https://github.com/early/poc")
+    assert ev.detail["title"] == "3 public PoC repo(s) on GitHub"
+    assert "date_published" not in c.state  # never persisted
