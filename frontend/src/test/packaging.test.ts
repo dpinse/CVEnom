@@ -133,7 +133,7 @@ describe("nginx.conf", () => {
 describe("frontend/Dockerfile", () => {
   const df = existsSync(join(root, "Dockerfile")) ? read("Dockerfile") : "";
   it("is a pinned multi-stage build that runs unprivileged", () => {
-    const froms = [...df.matchAll(/^FROM\s+(\S+)/gim)].map((m) => m[1]);
+    const froms = [...df.matchAll(/^FROM\s+(?:--platform=\S+\s+)?(\S+)/gim)].map((m) => m[1]);
     expect(froms).toHaveLength(2);
     expect(froms[0]).toMatch(/^node:26\.\d+\.\d+-slim$/);
     expect(froms[1]).toMatch(/^nginxinc\/nginx-unprivileged:\d+\.\d+\.\d+-alpine-slim$/);
