@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from sqlalchemy import exists, select
@@ -35,6 +35,10 @@ MIN_CVES = 1000  # far fewer means a truncated or reformatted README, not a real
 CVE_JSON_URL = "https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/{year}/{cve}.json"
 DATE_BATCH = 1000
 DATE_DELAY = 0.1
+# A repo's created_at is when the repository was made, not when the PoC went in: an older repo
+# later reused for the CVE (a detection-content collection, a renamed project) would date the
+# exploit months before the CVE existed. Real PoCs can precede NVD publication, but not by this much.
+PRE_PUBLICATION_GRACE = timedelta(days=30)
 _HEADING = re.compile(r"^### (CVE-\d{4}-\d{4,7})\b", re.ASCII)
 _REPO = re.compile(r"^- \[([\w.-]+/[\w.-]+)\]\((https://github\.com/[\w.-]+/[\w.-]+)\)", re.ASCII)
 
@@ -63,17 +67,27 @@ class PocInGithubCollector(Collector):
 
     @classmethod
     def prepare(cls, session, state: dict) -> None:
-        """Queue tracked CVEs with PoC-in-GitHub links but no "Public exploit released" entry."""
+        """Queue tracked CVEs with PoC-in-GitHub links but no "Public exploit released" entry.
+
+        Only CVEs with a publication date (from NVD): dating needs it to reject repos far older
+        than the CVE. The others wait until NVD has them.
+        """
         after = state.get("date_after") if isinstance(state.get("date_after"), str) else ""
         stmt = select(Cve.cve_id).where(
             Cve.pocs.contains([{"source": SOURCE}]),
+            Cve.published.is_not(None),
             ~exists().where(CveEvent.cve_id == Cve.cve_id, CveEvent.kind == "poc_published"),
         )
-        state["date_ids"] = next_batch(session, stmt, Cve.cve_id, after, DATE_BATCH)
+        ids = next_batch(session, stmt, Cve.cve_id, after, DATE_BATCH)
+        state["date_ids"] = ids
+        state["date_published"] = dict(
+            session.execute(select(Cve.cve_id, Cve.published).where(Cve.cve_id.in_(ids))).all()
+        ) if ids else {}
 
     async def _date_events(self) -> None:
         """Earliest repo per queued CVE from its PoC-in-GitHub JSON, as a dated event."""
         self._dated: list[NormalizedCveEvent] = []
+        published = self.state.pop("date_published", None) or {}  # not persisted either
         for cve_id in self.state.pop("date_ids", None) or []:  # not persisted: queued each run
             await base._sleep(DATE_DELAY)
             try:
@@ -93,9 +107,12 @@ class PocInGithubCollector(Collector):
                     dated.append((datetime.fromisoformat(r["created_at"].replace("Z", "+00:00")), r["html_url"]))
                 except (KeyError, TypeError, AttributeError, ValueError):
                     continue
-            if not dated:
+            floor = published[cve_id] - PRE_PUBLICATION_GRACE if published.get(cve_id) else None
+            plausible = [d for d in dated if floor is None or d[0] >= floor]
+            if not plausible:
+                # Only repos far older than the CVE: no entry rather than a wrong date.
                 continue
-            first, url = min(dated)
+            first, url = min(plausible)
             try:
                 self._dated.append(NormalizedCveEvent(
                     cve_id=cve_id, kind="poc_published", occurred_at=first, source=SOURCE,
