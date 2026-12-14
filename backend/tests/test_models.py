@@ -211,7 +211,7 @@ def test_dev_compose_ports_are_loopback_only():
 
     import yaml
 
-    compose = yaml.safe_load((Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text())
+    compose = yaml.safe_load((Path(__file__).resolve().parents[2] / "docker-compose.dev.yml").read_text())
     for name in ("postgres", "redis"):
         ports = compose["services"][name]["ports"]
         assert ports and all(str(p).startswith("127.0.0.1:") for p in ports), (name, ports)
