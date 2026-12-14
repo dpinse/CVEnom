@@ -562,3 +562,26 @@ def test_migration_0014_drops_epss_crossed_events_only(scratch_url):
         assert [r[0] for r in c.execute(text("select kind from cve_event"))] == ["kev_added"]
     command.downgrade(cfg, "0013")
     eng.dispose()
+
+
+def test_migration_0015_drops_only_pre_publication_poc_in_github_dates(scratch_url):
+    cfg = _cfg()
+    command.upgrade(cfg, "0014")
+    eng = create_engine(scratch_url)
+    with eng.begin() as c:
+        c.execute(text("insert into cve (cve_id, kev, poc_badge, affected, summary, published) values "
+                       "('CVE-2026-0001', true, true, '[]', '', '2026-12-08'),"
+                       "('CVE-2026-0002', true, true, '[]', '', '2026-12-08'),"
+                       "('CVE-2026-0003', true, true, '[]', '', null)"))
+        c.execute(text("insert into cve_event (cve_id, kind, occurred_at, source, detail) values "
+                       "('CVE-2026-0001', 'poc_published', '2026-04-18', 'PoC-in-GitHub', '{}'),"  # reused repo
+                       "('CVE-2026-0001', 'poc_published', '2026-04-18', 'Metasploit', '{}'),"  # own date: kept
+                       "('CVE-2026-0002', 'poc_published', '2026-11-20', 'PoC-in-GitHub', '{}'),"  # within 30 days
+                       "('CVE-2026-0003', 'poc_published', '2020-01-01', 'PoC-in-GitHub', '{}')"))  # no anchor
+    command.upgrade(cfg, "0015")
+    with eng.connect() as c:
+        left = sorted(c.execute(text("select cve_id, source from cve_event")).all())
+    assert left == [("CVE-2026-0001", "Metasploit"), ("CVE-2026-0002", "PoC-in-GitHub"),
+                    ("CVE-2026-0003", "PoC-in-GitHub")]
+    command.downgrade(cfg, "0014")
+    eng.dispose()
