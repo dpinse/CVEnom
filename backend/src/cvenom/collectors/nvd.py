@@ -155,6 +155,53 @@ def _summary(descriptions: list[dict[str, Any]]) -> str | None:
     return None
 
 
+def _parse_page(page: object) -> list[NormalizedCve]:
+    """One NVD API page's records; malformed records are logged and skipped."""
+    cves: list[NormalizedCve] = []
+    items = page.get("vulnerabilities") if isinstance(page, dict) else None
+    for item in items if isinstance(items, list) else []:
+        # ALL per-record field access stays inside the try: one poison
+        # record must never fail the run (a failed run does not advance
+        # the window, so it would fail on the same data forever).
+        cve_id = None
+        try:
+            cve = item.get("cve") or {}
+            cve_id = cve.get("id")
+            if not cve_id:
+                log.warning("nvd: skipping record without id")
+                continue
+            m = _metric(cve.get("metrics") or {})
+            score = m.get("baseScore") if m else None
+            refs = _refs(cve.get("references"))
+            versions = _cpe_versions(cve.get("configurations"))
+            # A fix exists when NVD tags a reference "Patch" or names a fixed version
+            # (versionEndExcluding), as OSV's "fixed" event does. Neither missing is proof
+            # there is none, so NVD only ever says True (upsert keeps it sticky).
+            patched = any(_has_patch_tag(r) for r in refs or []) or any(v["fixed"] for v in versions or [])
+            cves.append(
+                NormalizedCve(
+                    cve_id=cve_id,
+                    published=_parse_ts(cve.get("published")),
+                    last_modified=_tolerant_ts(cve.get("lastModified")),
+                    cvss=float(score) if score is not None else None,
+                    cvss_vector=m.get("vectorString") if m else None,
+                    cvss_severity=m.get("baseSeverity") if m else None,
+                    cwes=_cwes(cve.get("weaknesses")),
+                    references=refs,
+                    patch_available=True if patched else None,
+                    summary=_summary(cve.get("descriptions") or []),
+                    affected_versions=versions,
+                )
+            )
+        except Exception:
+            log.warning("nvd: skipping malformed record %r", cve_id, exc_info=True)
+    return cves
+
+
+class _ParsedPage(list):
+    """A page's records, parsed by fetch as the page arrived (see normalize)."""
+
+
 @register
 class NvdCollector(Collector):
     name = "nvd"
@@ -172,7 +219,9 @@ class NvdCollector(Collector):
         stmt = select(Cve.cve_id).where(Cve.last_modified.is_(None))
         state["backfill_ids"] = next_batch(session, stmt, Cve.cve_id, after, limit)
 
-    async def fetch(self, since: datetime | None = None) -> list[dict]:
+    async def fetch(self, since: datetime | None = None) -> list[_ParsedPage]:
+        """Each page is parsed as it arrives and its raw JSON dropped: a first run's window holds
+        ~100k full records, over 1.5 GB as JSON but a fraction of that parsed."""
         settings = get_settings()
         end = datetime.now(UTC)
         if since is None:
@@ -187,7 +236,7 @@ class NvdCollector(Collector):
         headers = {"apiKey": key} if key else None
         delay = DELAY_WITH_KEY if key else DELAY_NO_KEY
 
-        pages: list[dict] = []
+        pages: list[_ParsedPage] = []
         first = True
         start = since
         while start < end:
@@ -207,7 +256,7 @@ class NvdCollector(Collector):
                         "resultsPerPage": PAGE_SIZE,
                     },
                 )
-                pages.append(page)
+                pages.append(_ParsedPage(_parse_page(page)))
                 index += PAGE_SIZE
                 total = page.get("totalResults", 0)
                 if index >= total or not page.get("vulnerabilities"):
@@ -223,51 +272,17 @@ class NvdCollector(Collector):
         for cve_id in backfill:
             await _sleep(delay)
             try:
-                pages.append(await http_get_json(NVD_URL, headers=headers, params={"cveId": cve_id}))
+                page = await http_get_json(NVD_URL, headers=headers, params={"cveId": cve_id})
             except Exception as exc:  # the backfill never fails the window run: resume here next time
                 log.warning("nvd: backfill stopped at %s: %s", cve_id, type(exc).__name__)
                 break
+            pages.append(_ParsedPage(_parse_page(page)))
             self.state["backfill_after"] = cve_id
         return pages
 
-    def normalize(self, raw: list[dict]) -> CollectorResult:
+    def normalize(self, raw: list) -> CollectorResult:
+        # fetch returns pages it already parsed; a raw API page (a dict) is parsed here.
         cves: list[NormalizedCve] = []
         for page in raw:
-            items = page.get("vulnerabilities") if isinstance(page, dict) else None
-            for item in items if isinstance(items, list) else []:
-                # ALL per-record field access stays inside the try: one poison
-                # record must never fail the run (a failed run does not advance
-                # the window, so it would fail on the same data forever).
-                cve_id = None
-                try:
-                    cve = item.get("cve") or {}
-                    cve_id = cve.get("id")
-                    if not cve_id:
-                        log.warning("nvd: skipping record without id")
-                        continue
-                    m = _metric(cve.get("metrics") or {})
-                    score = m.get("baseScore") if m else None
-                    refs = _refs(cve.get("references"))
-                    versions = _cpe_versions(cve.get("configurations"))
-                    # A fix exists when NVD tags a reference "Patch" or names a fixed version
-                    # (versionEndExcluding), as OSV's "fixed" event does. Neither missing is proof
-                    # there is none, so NVD only ever says True (upsert keeps it sticky).
-                    patched = any(_has_patch_tag(r) for r in refs or []) or any(v["fixed"] for v in versions or [])
-                    cves.append(
-                        NormalizedCve(
-                            cve_id=cve_id,
-                            published=_parse_ts(cve.get("published")),
-                            last_modified=_tolerant_ts(cve.get("lastModified")),
-                            cvss=float(score) if score is not None else None,
-                            cvss_vector=m.get("vectorString") if m else None,
-                            cvss_severity=m.get("baseSeverity") if m else None,
-                            cwes=_cwes(cve.get("weaknesses")),
-                            references=refs,
-                            patch_available=True if patched else None,
-                            summary=_summary(cve.get("descriptions") or []),
-                            affected_versions=versions,
-                        )
-                    )
-                except Exception:
-                    log.warning("nvd: skipping malformed record %r", cve_id, exc_info=True)
+            cves.extend(page if isinstance(page, _ParsedPage) else _parse_page(page))
         return CollectorResult(cves=cves)

@@ -352,3 +352,12 @@ async def test_fetch_backfills_by_id_and_a_failure_only_stops_the_backfill(page,
     assert len(res.cves) == 2  # two backfilled records ingested
     assert c.state["backfill_after"] == "CVE-2026-0002"  # resume at the one that failed
     assert "backfill_ids" not in c.state  # never persisted
+
+
+@respx.mock
+async def test_fetch_parses_each_page_as_it_arrives(page, settings):
+    # Memory: fetch keeps parsed records, never the raw JSON, and normalize gives the same result.
+    respx.get(NVD_URL).respond(json=page)
+    pages = await NvdCollector().fetch(since=datetime(2026, 10, 21, tzinfo=UTC))
+    assert all(isinstance(p, nvd._ParsedPage) for p in pages)
+    assert NvdCollector().normalize(pages) == NvdCollector().normalize([page])

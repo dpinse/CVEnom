@@ -207,3 +207,35 @@ def test_non_dict_page_skipped():
 def test_invalid_cve_id_skipped():
     raw = [_page([_rec("CVE-1<img src=x>"), _rec("CVE-2026-1001")], 2)]
     assert [c.cve_id for c in EpssCollector().normalize(raw).cves] == ["CVE-2026-1001"]
+
+
+# --- memory: only tracked CVEs are kept ---
+
+
+@respx.mock
+async def test_fetch_keeps_only_tracked_rows_and_never_persists_the_ids(monkeypatch):
+    monkeypatch.setattr(epss, "PAGE_SIZE", 2)
+    respx.get(EPSS_URL).mock(
+        side_effect=[
+            # The first page holds no tracked CVE: its score date must survive the filter.
+            httpx.Response(200, json=_page([_rec("CVE-2026-0001"), _rec("CVE-2026-0002")], 3)),
+            httpx.Response(200, json=_page([_rec("CVE-2026-0003")], 3, 2)),
+        ]
+    )
+    c = EpssCollector(state={"tracked_ids": ["CVE-2026-0003", "CVE-2026-0099"]})
+    res = await c.run()
+    assert c.last_error is None
+    assert [x.cve_id for x in res.cves] == ["CVE-2026-0003"]
+    assert c.state["score_date"] == "2026-11-04"
+    assert "tracked_ids" not in c.state  # popped by fetch: never persisted
+
+
+def test_prepare_lists_the_tracked_cve_ids(db_session):
+    from cvenom.models import Cve
+
+    for i in ("CVE-2026-0001", "CVE-2026-0002"):
+        db_session.add(Cve(cve_id=i, kev=False, poc_badge=False, affected=[], summary=""))
+    db_session.flush()
+    state: dict = {}
+    EpssCollector.prepare(db_session, state)
+    assert sorted(state["tracked_ids"]) == ["CVE-2026-0001", "CVE-2026-0002"]
