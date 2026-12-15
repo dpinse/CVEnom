@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -39,6 +39,30 @@ def test_prepare_queues_listed_cves_without_a_timeline_entry(db_session):
     PocInGithubCollector.prepare(db_session, state)
     assert state["date_ids"] == ["CVE-2026-0001"]  # 0002 has an entry, 0003 no GitHub links
     assert state["date_published"] == {"CVE-2026-0001": datetime(2026, 12, 8, tzinfo=UTC)}
+
+
+def test_prepare_dates_recently_published_cves_first_whatever_the_cursor(db_session):
+    link = [{"url": "https://github.com/a/b", "source": GH}]
+    now = datetime.now(UTC)
+    for cve_id, pub in [("CVE-2026-0001", now - timedelta(days=400)), ("CVE-2026-142748", now - timedelta(days=6)),
+                        ("CVE-2026-9999", now - timedelta(days=400))]:
+        db_session.add(Cve(cve_id=cve_id, kev=False, poc_badge=True, affected=[], summary="", pocs=link,
+                           published=pub))
+    db_session.flush()
+    state: dict = {"date_after": "CVE-2026-5000"}  # cursor already past the new CVE's id
+    PocInGithubCollector.prepare(db_session, state)
+    assert state["date_recent"] == ["CVE-2026-142748"]
+    assert state["date_ids"] == ["CVE-2026-142748", "CVE-2026-9999", "CVE-2026-0001"]
+
+
+@respx.mock
+async def test_recent_lane_does_not_move_the_backlog_cursor():
+    respx.get(_url("CVE-2026-142748")).respond(json=[])
+    c = PocInGithubCollector(state={"date_after": "CVE-2026-5000", "date_ids": ["CVE-2026-142748"],
+                                    "date_recent": ["CVE-2026-142748"]})
+    await c._date_events()
+    assert c.state["date_after"] == "CVE-2026-5000"
+    assert "date_recent" not in c.state
 
 
 @respx.mock

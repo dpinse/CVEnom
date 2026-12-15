@@ -39,6 +39,10 @@ DATE_DELAY = 0.1
 # later reused for the CVE (a detection-content collection, a renamed project) would date the
 # exploit months before the CVE existed. Real PoCs can precede NVD publication, but not by this much.
 PRE_PUBLICATION_GRACE = timedelta(days=30)
+# A CVE listed upstream before we track it never gets a live event (unknown rows are dropped, but it
+# joins the seen-set), and the id-ordered backlog can take days to reach it: date recent ones first.
+RECENT_WINDOW = timedelta(days=30)
+RECENT_BATCH = 200
 _HEADING = re.compile(r"^### (CVE-\d{4}-\d{4,7})\b", re.ASCII)
 _REPO = re.compile(r"^- \[([\w.-]+/[\w.-]+)\]\((https://github\.com/[\w.-]+/[\w.-]+)\)", re.ASCII)
 
@@ -78,7 +82,13 @@ class PocInGithubCollector(Collector):
             Cve.published.is_not(None),
             ~exists().where(CveEvent.cve_id == Cve.cve_id, CveEvent.kind == "poc_published"),
         )
-        ids = next_batch(session, stmt, Cve.cve_id, after, DATE_BATCH)
+        recent = list(session.scalars(
+            stmt.where(Cve.published >= datetime.now(UTC) - RECENT_WINDOW)
+            .order_by(Cve.published.desc(), Cve.cve_id).limit(RECENT_BATCH)
+        ))
+        backlog = stmt.where(Cve.cve_id.not_in(recent)) if recent else stmt
+        ids = recent + next_batch(session, backlog, Cve.cve_id, after, DATE_BATCH)
+        state["date_recent"] = recent
         state["date_ids"] = ids
         state["date_published"] = dict(
             session.execute(select(Cve.cve_id, Cve.published).where(Cve.cve_id.in_(ids))).all()
@@ -88,6 +98,7 @@ class PocInGithubCollector(Collector):
         """Earliest repo per queued CVE from its PoC-in-GitHub JSON, as a dated event."""
         self._dated: list[NormalizedCveEvent] = []
         published = self.state.pop("date_published", None) or {}  # not persisted either
+        recent = set(self.state.pop("date_recent", None) or [])  # outside the backlog cursor
         for cve_id in self.state.pop("date_ids", None) or []:  # not persisted: queued each run
             await base._sleep(DATE_DELAY)
             try:
@@ -100,7 +111,8 @@ class PocInGithubCollector(Collector):
             except Exception as exc:  # network trouble: resume here next run, never fail the run
                 log.warning("%s: dating stopped at %s: %s", self.name, cve_id, type(exc).__name__)
                 return
-            self.state["date_after"] = cve_id
+            if cve_id not in recent:
+                self.state["date_after"] = cve_id
             dated = []
             for r in repos if isinstance(repos, list) else []:
                 try:
