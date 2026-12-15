@@ -8,14 +8,14 @@ colors:
   live-light: "#b3261e"
   on-live: "#13202d"
   on-live-light: "#ffffff"
-  sev-crit: "#ff6b5e"
-  sev-crit-light: "#b3261e"
-  sev-high: "#f5a04a"
-  sev-high-light: "#9a4700"
-  sev-med: "#e2c044"
-  sev-med-light: "#735600"
-  sev-low: "#4ccf8f"
-  sev-low-light: "#0a7146"
+  sev-crit: "#fb5f64"
+  sev-crit-light: "#b3363d"
+  sev-high: "#f49e39"
+  sev-high-light: "#703406"
+  sev-med: "#f2dd5a"
+  sev-med-light: "#89691b"
+  sev-low: "#46d193"
+  sev-low-light: "#195c2e"
   bg: "#0f1720"
   bg-light: "#f3f5f8"
   panel: "#141e29"
@@ -156,7 +156,7 @@ A cool slate (night) or cool grey (day) ground with ink text, a five-step red ou
 - **Live Red** (`--live`): exploitation now. New-KEV count when non-zero, the KEV marker in rows, the Exploited now tick and its Warning tag, the solid level chip, and the base of the outlook ramp.
 
 ### Tertiary
-- **Severity set** (`--sev-crit`, `--sev-high`, `--sev-med`, `--sev-low`): per-CVE CVSS dots, scores and chips. `--sev-high` also colours the Watch tag and the Likely next tick. Each has a darker day-edition value so text clears 4.5:1 on every surface.
+- **Severity set** (`--sev-crit`, `--sev-high`, `--sev-med`, `--sev-low`): per-CVE CVSS dots, scores and chips. `--sev-high` also colours the Watch tag and the Likely next tick. Each has a darker day-edition value so text clears 4.5:1 on every surface. Neighbouring severities (crit/high, high/med, med/low, the order they stack in the volume chart) also differ by at least 8 OKLab ΔE×100 under simulated protan and deutan vision and 15 for normal vision; in the day edition that means a lightness ladder (Medium a light gold between a dark rust High and a dark green Low) rather than four similar mid-tones.
 
 ### Neutral
 - **Ground** (`--bg`), **Panel** (`--panel`), **Panel Recess** (`--panel-2`, hover rows and skeletons), **Hairline** (`--line`, all borders and row rules).
