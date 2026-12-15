@@ -587,7 +587,7 @@ def test_migration_0015_drops_only_pre_publication_poc_in_github_dates(scratch_u
     eng.dispose()
 
 
-def test_migration_0017_search_uses_trigram_indexes(scratch_url):
+def test_migrations_0017_0018_search_uses_trigram_indexes(scratch_url):
     from datetime import UTC, datetime
 
     from sqlalchemy import select
@@ -597,8 +597,9 @@ def test_migration_0017_search_uses_trigram_indexes(scratch_url):
     from cvenom.readmodels import cve_search_filters
 
     cfg = _cfg()
-    command.upgrade(cfg, "0017")
-    trgm = {"ix_cve_id_trgm", "ix_cve_summary_trgm", "ix_cve_kev_name_trgm", "ix_cve_affected_trgm"}
+    command.upgrade(cfg, "0018")
+    trgm = {"ix_cve_id_trgm", "ix_cve_summary_trgm", "ix_cve_kev_name_trgm", "ix_cve_affected_trgm",
+            "ix_cve_pocs_trgm", "ix_cve_event_detail_trgm", "ix_story_title_trgm"}
     assert trgm <= _indexes(scratch_url)
     stmt = select(Cve.cve_id).where(*cve_search_filters(datetime.now(UTC), q="log4j", hidden=frozenset()))
     sql = str(stmt.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
@@ -607,8 +608,10 @@ def test_migration_0017_search_uses_trigram_indexes(scratch_url):
         c.execute(text("SET enable_seqscan = off"))  # empty table: force the planner to show what it can use
         plan = "\n".join(r[0] for r in c.execute(text("EXPLAIN " + sql)))
     eng.dispose()
-    for name in trgm:
+    for name in trgm - {"ix_cve_event_detail_trgm"}:
         assert name in plan, plan
+    # Either is an index path; the planner may prefer kind='poc_published' on a small table.
+    assert "ix_cve_event_detail_trgm" in plan or "ix_cve_event_kind_occurred_at" in plan, plan
     command.downgrade(cfg, "0016")
     assert not (trgm & _indexes(scratch_url))
     command.upgrade(cfg, "head")

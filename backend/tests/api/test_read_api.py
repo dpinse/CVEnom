@@ -13,7 +13,7 @@ from cvenom.api import create_app
 from cvenom.auth.passwords import hash_password
 from cvenom.auth.tokens import create_session, issue_access
 from cvenom.config import get_settings
-from cvenom.models import Cve, GeoEvent, Story, StoryCveLink, User
+from cvenom.models import Cve, CveEvent, GeoEvent, Story, StoryCveLink, User
 
 
 
@@ -322,6 +322,42 @@ async def test_search_basic_and_filters(db_session):
     } and b["total"] == 3
     assert set(b["items"][0]) == LANE_KEYS
     assert b["items"][0]["recent_story_count"] == 1
+
+
+async def test_search_finds_exploit_names_in_pocs_exploit_events_and_news_titles(db_session):
+    cve(db_session, "CVE-2026-0001", pocs=[{"url": "https://github.com/Scorp10N/nemesiis-iis2bleed",
+                                            "source": "PoC-in-GitHub"}])
+    cve(db_session, "CVE-2026-0002")
+    db_session.add(CveEvent(cve_id="CVE-2026-0002", kind="poc_published", source="Metasploit",
+                            occurred_at=NOW, detail={"url": "https://github.com/rapid7/metasploit-framework/"
+                                                     "blob/master/modules/exploits/ms17_010_eternalblue.rb"}))
+    db_session.add(CveEvent(cve_id="CVE-2026-0002", kind="nvd_modified", source="NVD", occurred_at=NOW,
+                            detail={"note": "log4shell"}))  # only exploit events count
+    cve(db_session, "CVE-2026-0003")
+    story(db_session, 1, ["CVE-2026-0003"], title="Log4Shell still exploited in 2026")
+    cve(db_session, "CVE-2026-0004")
+    s = story(db_session, 2, ["CVE-2026-0004"], title="Log4Shell victim posted")
+    s.source = "ransomware.live"  # restricted: hidden from anonymous readers
+    db_session.flush()
+
+    async def ids(q):
+        async with client(make_app(db_session)) as c:
+            r = await c.get("/api/cves", params={"q": q})
+        assert r.status_code == 200, r.text
+        return sorted(i["cve_id"] for i in r.json()["items"])
+
+    assert await ids("NEMESIIS") == ["CVE-2026-0001"]
+    assert await ids("eternalblue") == ["CVE-2026-0002"]
+    assert await ids("log4shell") == ["CVE-2026-0003"]
+
+    # A title naming CVE ids matches only those, not the background CVEs the article also links.
+    for n in ("0005", "0006", "00061", "0007"):
+        cve(db_session, f"CVE-2026-{n}")
+    story(db_session, 3, ["CVE-2026-0005", "CVE-2026-0006", "CVE-2026-00061"],
+          title="cve-2026-0005 and CVE-2026-00061 (NemesIIS): FAQ")
+    story(db_session, 4, ["CVE-2026-0007"], title="NemesIIS attacks hit IIS")  # names no id: all links
+    # 0001: its PoC repo; 0006: linked to story 3, whose title names other ids only.
+    assert await ids("nemesiis") == ["CVE-2026-0001", "CVE-2026-0005", "CVE-2026-00061", "CVE-2026-0007"]
 
 
 async def test_search_like_escaping(db_session):

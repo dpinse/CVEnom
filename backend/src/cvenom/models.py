@@ -65,7 +65,7 @@ class Cve(Base):
     __table_args__ = (
         Index("ix_cve_published_brin", "published", postgresql_using="brin"),
         Index("ix_cve_kev_added", "kev_added", postgresql_where=text("kev")),
-        # Search's pg_trgm GIN indexes live only in migration 0017 (create_all has no pg_trgm).
+        # Search's pg_trgm GIN indexes live only in migrations 0017-0018 (create_all has no pg_trgm).
     )
 
 
