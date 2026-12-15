@@ -16,7 +16,7 @@
 .lanes {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 12px 32px;
   align-items: start;
 }
 @media (max-width: 1100px) {
@@ -30,20 +30,18 @@
   }
 }
 
+/* No panel: a hairline above each lane separates it, which matters most when lanes stack on phones. */
 .lane {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-top: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   min-width: 0;
-  overflow: hidden;
 }
 .lane-head {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 12px 14px 8px;
+  padding: 14px 0 6px;
 }
 .lane-head .tick {
   width: 8px;
@@ -95,14 +93,16 @@
   background: var(--sev-med);
 }
 .lane-sub {
-  padding: 0 14px 8px;
+  padding: 0 0 10px;
   font-size: 12px;
   color: var(--muted);
   border-bottom: 1px solid var(--line);
 }
 /* Compact rows, ~50px each: the list shows --lane-rows of them and scrolls inside the lane. */
+/* Rows bleed 8px past the text column so the hover fill does not touch the text. */
 .lane-items {
   display: block;
+  margin-inline: -8px;
   max-height: calc(var(--lane-rows, 5) * 51px);
   overflow-y: auto;
   overflow-x: hidden;
@@ -122,7 +122,7 @@
 }
 .lane-empty {
   margin: 0;
-  padding: 16px 14px;
+  padding: 16px 8px;
   font-size: 13px;
   color: var(--muted);
 }
@@ -133,7 +133,7 @@
 }
 .lane-foot {
   margin-top: auto;
-  padding: 9px 14px;
+  padding: 10px 0;
   font-size: 12.5px;
 }
 .lane-foot a {
@@ -156,7 +156,7 @@
   align-items: center;
   gap: 2px 8px;
   height: 51px;
-  padding: 6px 14px 5px;
+  padding: 6px 8px 5px;
   box-sizing: border-box;
   border: 0;
   border-bottom: 1px solid var(--line);

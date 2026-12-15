@@ -109,6 +109,8 @@ async def test_indicator_lookup_by_kind(db_session):
     assert kind == "none" and len(items) == 5
     b = (await get(db_session, "/api/indicators?type=ip", headers=h)).json()
     assert [i["value"] for i in b["items"]] == ["8.8.8.8"] and b["sources"]["feodo"] == 1
+    b = (await get(db_session, "/api/indicators?source=feodo,urlhaus", headers=h)).json()
+    assert sorted(i["source"] for i in b["items"]) == ["feodo", "urlhaus"]
 
 
 # --- actors API ------------------------------------------------------------------

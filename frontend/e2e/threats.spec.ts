@@ -23,16 +23,20 @@ test("Threats filters live in the URL; severity chips are colour-coded toggles",
   await expect(page).toHaveURL(/[?&]sev=high%2Ccrit/);
   await expect(sev.getByRole("button", { name: "High" })).toHaveAttribute("aria-pressed", "true");
 
-  await page.getByLabel("Added").selectOption("month");
+  const choose = async (picker: string, option: string) => {
+    await page.getByRole("combobox", { name: picker }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  await choose("Added", "Added past month");
   await page.getByRole("button", { name: "Exploited" }).click();
   await expect(page).toHaveURL(/added=month/);
   await expect(page).toHaveURL(/status=exploited/);
-  await page.getByLabel("Sort").selectOption("priority");
+  await choose("Sort", "Priority");
   await expect(page).toHaveURL(/sort=priority/);
   await expect
     .poll(() => guards.apiRequests.some((r) => r.startsWith("/api/cves?") && r.includes("sort=priority")))
     .toBe(true);
-  await page.getByLabel("Sort").selectOption("due");
+  await choose("Sort", "KEV due");
   await expect(page.getByText("Soonest CISA deadline first")).toBeVisible();
   // The URL state reaches the API as the matching query.
   await expect
@@ -49,8 +53,8 @@ test("Threats filters live in the URL; severity chips are colour-coded toggles",
 });
 
 test("a dashboard deep link shows why the list is narrowed and lets the user remove it", async ({ page }) => {
-  await page.goto("/threats?status=critical&exclude_kev=1&added=14d");
-  await expect(page.getByLabel("Added")).toHaveValue("14d");
+  await page.goto("/threats?sev=crit&exclude_kev=1&added=14d");
+  await expect(page.getByRole("combobox", { name: "Added" })).toHaveText("Added past 14 days");
   await page.getByRole("button", { name: "Remove filter: Not in KEV" }).click();
   await expect(page).not.toHaveURL(/exclude_kev/);
 });

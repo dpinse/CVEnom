@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { AddedKey } from "../lib/types";
+import { SelectField } from "../components/Picker";
+
+const MAX_SOURCE = 64;
+
+/** Comma list of source names from the URL: trimmed, deduplicated, at most 50 of up to 64 chars. */
+export function parseSources(raw: string | null): string[] {
+  const names = (raw ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s && s.length <= MAX_SOURCE);
+  return [...new Set(names)].slice(0, 50);
+}
 
 /** Pieces shared by the Threats tabs (CVEs and News). */
 export const PAGE_SIZE = 50;
@@ -163,17 +175,15 @@ export function parseAdded(raw: string | null): AddedKey {
 /** The Added window select. The 14-day option exists only while the URL holds it. */
 export function AddedSelect({ value, onChange }: { value: AddedKey; onChange: (v: AddedKey) => void }) {
   return (
-    <label className="f-inline">
-      <span className="sr-only">Added</span>
-      <select value={value} onChange={(e) => onChange(e.target.value as AddedKey)}>
-        {(Object.keys(ADDED) as Exclude<AddedKey, "14d">[]).map((k) => (
-          <option key={k} value={k}>
-            {ADDED[k]}
-          </option>
-        ))}
-        {value === "14d" && <option value="14d">Added past 14 days</option>}
-      </select>
-    </label>
+    <SelectField
+      label="Added"
+      value={value}
+      onChange={(v) => onChange(v as AddedKey)}
+      options={[
+        ...(Object.keys(ADDED) as Exclude<AddedKey, "14d">[]).map((k) => ({ value: k, label: ADDED[k] })),
+        ...(value === "14d" ? [{ value: "14d", label: "Added past 14 days" }] : []),
+      ]}
+    />
   );
 }
 

@@ -1,12 +1,11 @@
 /* New-CVEs volume chart (severity stacked). Tokens only. Text uses --muted (AA). */
+/* Open band like the lanes above it: a hairline on top, no panel. */
 .vol {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   box-sizing: border-box;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
   flex: none;
 }
 .vol-head {
@@ -24,6 +23,12 @@
   color: var(--muted);
   font-size: 12px;
   margin: 0;
+}
+.vol-total b {
+  margin-right: 2px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
 }
 .vol-leg {
   display: flex;
@@ -47,8 +52,7 @@
 }
 .vol-y {
   position: relative;
-  height: 92px;
-  min-width: 2ch;
+  height: 150px;
   font: 10px var(--font-mono);
   color: var(--muted);
   text-align: right;
@@ -66,7 +70,7 @@
 .vol svg {
   display: block;
   width: 100%;
-  height: 92px;
+  height: 150px;
   overflow: visible;
 }
 .vol-grid {
@@ -90,10 +94,10 @@
   stroke: var(--scope) !important;
   stroke-width: 2px;
 }
-/* Opaque segments with a hairline of panel colour between them, so adjacent severities never read as overlapping. */
+/* A 2px gap in the page colour between segments, so adjacent severities never read as one block. */
 .vol rect {
-  stroke: var(--panel);
-  stroke-width: 1.5px;
+  stroke: var(--bg);
+  stroke-width: 2px;
   vector-effect: non-scaling-stroke;
   paint-order: stroke;
 }
@@ -130,10 +134,10 @@
   transform: translateX(-50%);
   white-space: nowrap;
 }
-.vol-axis span:first-child {
+.vol-axis span[data-edge="start"] {
   transform: none;
 }
-.vol-axis span:last-child {
+.vol-axis span[data-edge="end"] {
   transform: translateX(-100%);
 }
 .vol-tip {
@@ -198,7 +202,7 @@
   min-height: 66px;
 }
 .vol-skeleton {
-  height: 92px;
+  height: 150px;
   background: var(--line);
   border-radius: 6px;
   opacity: 0.6;

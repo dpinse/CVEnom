@@ -10,10 +10,10 @@
   --faint: #8c9bab;
 
   /* signal */
-  --sev-crit: #ff6b5e;
-  --sev-high: #f5a04a;
-  --sev-med: #e2c044;
-  --sev-low: #4ccf8f;
+  --sev-crit: #fb5f64;
+  --sev-high: #f49e39;
+  --sev-med: #f2dd5a;
+  --sev-low: #46d193;
   --live: #ff5a4f;
   --scope: #79b4e8;
 
@@ -44,10 +44,10 @@
     --text: #1c2733;
     --muted: #4f5f70;
     --faint: #56667a;
-    --sev-crit: #b3261e;
-    --sev-high: #9a4700;
-    --sev-med: #735600;
-    --sev-low: #0a7146;
+    --sev-crit: #b3363d;
+    --sev-high: #703406;
+    --sev-med: #89691b;
+    --sev-low: #195c2e;
     --live: #b3261e;
     --on-live: #ffffff;
     --scope: #1d5c96;
@@ -66,10 +66,10 @@
   --text: #1c2733;
   --muted: #4f5f70;
   --faint: #56667a;
-  --sev-crit: #b3261e;
-  --sev-high: #9a4700;
-  --sev-med: #735600;
-  --sev-low: #0a7146;
+  --sev-crit: #b3363d;
+  --sev-high: #703406;
+  --sev-med: #89691b;
+  --sev-low: #195c2e;
   --live: #b3261e;
   --on-live: #ffffff;
   --scope: #1d5c96;

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { pick, picker, pickerOptions } from "../test/picker";
 import { HttpResponse, http } from "msw";
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -64,6 +65,7 @@ const story = (o: Partial<StoryItem> = {}): StoryItem => ({
 });
 const sList = (items = [story()], total = items.length, page = 1): StoryListOut => ({
   items,
+  sources: { BleepingComputer: 3, SecurityWeek: 1 },
   page,
   page_size: 50,
   total,
@@ -74,7 +76,7 @@ describe("parseThreatFilters", () => {
     expect(parseThreatFilters(new URLSearchParams(""))).toEqual({
       q: undefined,
       added: "any",
-      status: "all",
+      status: [],
       excludeKev: false,
       due: false,
       sev: [],
@@ -92,7 +94,7 @@ describe("parseThreatFilters", () => {
         "added=decade&status=bogus&sort=x&sev=zzz,,crit,low,crit&due=30d&exclude_kev=2&page=0&poc=yes",
       ),
     );
-    expect(f).toMatchObject({ added: "any", status: "all", sort: "newest", sev: ["low", "crit"], due: false });
+    expect(f).toMatchObject({ added: "any", status: [], sort: "newest", sev: ["low", "crit"], due: false });
     expect(f).toMatchObject({ excludeKev: false, poc: false, page: 1 });
     expect(parseThreatFilters(new URLSearchParams("page=1.5")).page).toBe(1);
   });
@@ -100,13 +102,13 @@ describe("parseThreatFilters", () => {
   test("reads every valid value, including the dashboard-only 14d window", () => {
     const f = parseThreatFilters(
       new URLSearchParams(
-        "q=log4j&added=14d&status=critical&exclude_kev=1&due=7d&sev=high,crit&poc=1&nopatch=1&sort=due&page=3",
+        "q=log4j&added=14d&status=news,exploited&exclude_kev=1&due=7d&sev=high,crit&poc=1&nopatch=1&sort=due&page=3",
       ),
     );
     expect(f).toEqual({
       q: "log4j",
       added: "14d",
-      status: "critical",
+      status: ["exploited", "news"],
       excludeKev: true,
       due: true,
       sev: ["high", "crit"],
@@ -114,6 +116,13 @@ describe("parseThreatFilters", () => {
       nopatch: true,
       sort: "due",
       page: 3,
+    });
+  });
+
+  test("legacy status=critical becomes the Critical severity", () => {
+    expect(parseThreatFilters(new URLSearchParams("status=critical,likely&sev=low"))).toMatchObject({
+      status: ["likely"],
+      sev: ["low", "crit"],
     });
   });
 
@@ -156,7 +165,8 @@ describe("parseStoryFilters", () => {
       new URLSearchParams(`q=${"a".repeat(201)}&source=${"b".repeat(80)}&added=month&page=3`),
     );
     expect(f.q).toHaveLength(200);
-    expect(f.source).toHaveLength(64);
+    expect(f.sources).toBeUndefined(); // over 64 chars: not a source name
+    expect(parseStoryFilters(new URLSearchParams("source=Wired, Ars,Wired")).sources).toBe("Wired,Ars");
     expect(f.added).toBe("month");
     expect(f.page).toBe(3);
     expect(parseStoryFilters(new URLSearchParams("page=0&added=bogus"))).toEqual({ page: 1 });
@@ -187,13 +197,13 @@ describe("Threats page (CVEs)", () => {
     renderAt(ui, "/threats?q=log4j&added=week&status=likely&sev=high,crit&poc=1&sort=trending");
     await screen.findByText("CVE-2026-0001");
     expect((screen.getByLabelText("Search CVEs") as HTMLInputElement).value).toBe("log4j");
-    expect((screen.getByLabelText("Added") as HTMLSelectElement).value).toBe("week");
-    expect((screen.getByLabelText("Sort") as HTMLSelectElement).value).toBe("trending");
+    expect(picker("Added")).toHaveTextContent("Added past week");
+    expect(picker("Sort")).toHaveTextContent("Trending");
     expect(screen.getByRole("button", { name: "Likely next" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "High" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Critical", pressed: true })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Low" })).toHaveAttribute("aria-pressed", "false");
-    // a set secondary filter opens "All filters" so it is never hidden
+    // a set secondary filter opens "More filters" so it is never hidden
     expect(screen.getByRole("button", { name: "Public exploit" })).toHaveAttribute("aria-pressed", "true");
     expect(Object.fromEntries(seen[0].entries())).toMatchObject({
       q: "log4j",
@@ -209,11 +219,7 @@ describe("Threats page (CVEs)", () => {
     api(() => list());
     renderAt(ui, "/threats");
     await screen.findByText("CVE-2026-0001");
-    const opts = () =>
-      within(screen.getByLabelText("Added"))
-        .getAllByRole("option")
-        .map((o) => o.textContent);
-    expect(opts()).toEqual([
+    expect(await pickerOptions("Added")).toEqual([
       "Added any time",
       "Added past day",
       "Added past week",
@@ -225,9 +231,7 @@ describe("Threats page (CVEs)", () => {
     api(() => list());
     renderAt(ui, "/threats?added=14d");
     await screen.findByText("CVE-2026-0001");
-    expect((screen.getByLabelText("Added") as HTMLSelectElement).selectedOptions[0].textContent).toBe(
-      "Added past 14 days",
-    );
+    expect(picker("Added")).toHaveTextContent("Added past 14 days");
     expect(seen[0].get("added")).toBe("14d");
   });
 
@@ -235,7 +239,7 @@ describe("Threats page (CVEs)", () => {
     api(() => list(many(50), 120));
     renderAt(ui, "/threats?page=2");
     await screen.findByText("120 CVEs");
-    fireEvent.change(screen.getByLabelText("Added"), { target: { value: "month" } });
+    await pick("Added", "Added past month");
     await waitFor(() => expect(lastUrl).toBe("/threats?added=month"));
   });
 
@@ -261,6 +265,31 @@ describe("Threats page (CVEs)", () => {
     await waitFor(() => expect(lastUrl).toBe("/threats"));
   });
 
+  test("status chips are multi-select and sent as one comma list", async () => {
+    api(() => list());
+    renderAt(ui, "/threats");
+    await screen.findByText("CVE-2026-0001");
+    const group = screen.getByRole("group", { name: "Status" });
+    expect(within(group).queryByRole("button", { name: "Critical" })).toBeNull();
+    fireEvent.click(within(group).getByRole("button", { name: "In the news" }));
+    fireEvent.click(await within(group).findByRole("button", { name: "Exploited", pressed: false }));
+    await waitFor(() => expect(lastUrl).toBe("/threats?status=exploited%2Cnews"));
+    await waitFor(() => expect(seen[seen.length - 1].get("status")).toBe("exploited,news"));
+    expect(within(group).getByRole("button", { name: "All", pressed: false })).toBeInTheDocument();
+    fireEvent.click(within(group).getByRole("button", { name: "Exploited" }));
+    await waitFor(() => expect(lastUrl).toBe("/threats?status=news"));
+  });
+
+  test("an old status=critical link turns into sev=crit on the first edit", async () => {
+    api(() => list());
+    renderAt(ui, "/threats?status=critical");
+    await screen.findByText("CVE-2026-0001");
+    const sev = screen.getByRole("group", { name: "Severity" });
+    expect(within(sev).getByRole("button", { name: "Critical", pressed: true })).toBeInTheDocument();
+    fireEvent.click(within(sev).getByRole("button", { name: "Critical" }));
+    await waitFor(() => expect(lastUrl).toBe("/threats"));
+  });
+
   test("severity chips are multi-select, ordered low to critical, written to the URL", async () => {
     api(() => list());
     renderAt(ui, "/threats");
@@ -283,12 +312,12 @@ describe("Threats page (CVEs)", () => {
     await waitFor(() => expect(lastUrl).toBe("/threats"));
   });
 
-  test("All filters reveals Public exploit and No patch", async () => {
+  test("More filters reveals Public exploit and No patch", async () => {
     api(() => list());
     renderAt(ui, "/threats");
     await screen.findByText("CVE-2026-0001");
     expect(screen.queryByRole("button", { name: "No patch" })).toBeNull();
-    const toggle = screen.getByRole("button", { name: "All filters" });
+    const toggle = screen.getByRole("button", { name: "More filters" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -332,26 +361,26 @@ describe("Threats page (CVEs)", () => {
     renderAt(ui, "/threats");
     await screen.findByText("CVE-2026-0001");
     expect(screen.getByText("Most recently published first")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "due" } });
+    await pick("Sort", "KEV due");
     await waitFor(() => expect(lastUrl).toBe("/threats?sort=due"));
     expect(screen.getByText("Soonest CISA deadline first")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "newest" } });
+    await pick("Sort", "Newest");
     await waitFor(() => expect(lastUrl).toBe("/threats"));
   });
 
   test("Priority sort is parsed, URL-synced and sent to the API as sort=priority", async () => {
     expect(parseThreatFilters(new URLSearchParams("status=exploited&sort=priority"))).toMatchObject({
-      status: "exploited",
+      status: ["exploited"],
       sort: "priority",
     });
     expect(toCveQuery(parseThreatFilters(new URLSearchParams("sort=priority")))).toMatchObject({ sort: "priority" });
     api(() => list());
     renderAt(ui, "/threats?status=exploited&sort=priority");
     await screen.findByText("CVE-2026-0001");
-    expect(screen.getByLabelText("Sort")).toHaveValue("priority");
-    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "newest" } });
+    expect(picker("Sort")).toHaveTextContent("Priority");
+    await pick("Sort", "Newest");
     await waitFor(() => expect(lastUrl).toBe("/threats?status=exploited"));
-    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "priority" } });
+    await pick("Sort", "Priority");
     await waitFor(() => expect(lastUrl).toBe("/threats?status=exploited&sort=priority"));
   });
 
@@ -608,12 +637,12 @@ describe("Threats tabs", () => {
 });
 
 describe("Ransomware tab", () => {
-  test("guests get a sign-in notice, no stories request, and the credit", async () => {
+  test("guests get a sign-in notice, no stories request, and no credit (no records shown)", async () => {
     storiesApi(() => sList());
     renderAt(ui, "/threats?tab=ransomware&q=foo");
     expect(screen.getByRole("tab", { name: "Ransomware" })).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByTestId("ransomware-signin")).toHaveTextContent("Sign in to see ransomware activity");
-    expect(screen.getByTestId("ransomware-credit")).toBeInTheDocument();
+    expect(await screen.findByTestId("ransomware-signin")).toHaveTextContent(/^Sign in to see ransomware activity\.$/);
+    expect(screen.queryByTestId("ransomware-credit")).toBeNull();
     expect(seenStories.length).toBe(0);
   });
 
@@ -673,12 +702,12 @@ describe("News tab", () => {
     expect(lastUrl).toContain("tab=news");
   });
 
-  test("the Added select writes ?added= and sends it with source", async () => {
+  test("the Added select writes ?added= and sends it with the picked sources", async () => {
     storiesApi(() => sList());
     renderAt(ui, "/threats?tab=news&source=Wired");
     await screen.findByText("Big & loud");
-    expect(seenStories[0].get("source")).toBe("Wired");
-    fireEvent.change(screen.getByLabelText("Added"), { target: { value: "week" } });
+    expect(seenStories[0].get("sources")).toBe("Wired");
+    await pick("Added", "Added past week");
     await waitFor(() => expect(lastUrl).toBe("/threats?tab=news&source=Wired&added=week"));
     await waitFor(() => expect(seenStories[seenStories.length - 1].get("added")).toBe("week"));
   });
@@ -714,18 +743,16 @@ describe("News tab", () => {
     expect(seenStories[seenStories.length - 1].get("page")).toBe("2");
   });
 
-  test("blurring the source box unchanged keeps the page", async () => {
+  test("the source picker lists sources with counts, keeps a picked unknown one, and ticks several", async () => {
     storiesApi((sp) => sList([story()], 120, Number(sp.get("page") ?? 1)));
     renderAt(ui, "/threats?tab=news&source=Wired&page=2");
     await screen.findByText("Page 2 of 3");
-    const box = screen.getByLabelText("Story source");
-    fireEvent.focus(box);
-    fireEvent.blur(box);
-    await new Promise((r) => setTimeout(r, 50));
-    expect(lastUrl).toBe("/threats?tab=news&source=Wired&page=2");
-    fireEvent.change(box, { target: { value: "Other" } });
-    fireEvent.blur(box);
-    await waitFor(() => expect(lastUrl).toBe("/threats?tab=news&source=Other"));
+    expect(picker("Story source")).toHaveTextContent("Wired");
+    expect(await pickerOptions("Story source")).toEqual(["BleepingComputer3", "SecurityWeek1", "Wired"]);
+    await pick("Story source", /BleepingComputer/);
+    await waitFor(() => expect(lastUrl).toBe("/threats?tab=news&source=BleepingComputer%2CWired"));
+    await waitFor(() => expect(seenStories[seenStories.length - 1].get("sources")).toBe("BleepingComputer,Wired"));
+    expect(picker("Story source")).toHaveTextContent("2 sources");
   });
 
   test("empty state", async () => {
@@ -796,7 +823,7 @@ describe("Indicators tab", () => {
     expect(within(row).getByText("QakBot")).toBeInTheDocument();
     expect(within(row).getByRole("link", { name: "Feodo Tracker" })).toHaveAttribute("rel", "noopener noreferrer");
     expect(screen.getByTestId("ioc-kind")).toHaveTextContent("Interpreted as an IP address");
-    expect(screen.getByRole("option", { name: "Tor exits (100)" })).toBeInTheDocument();
+    expect(await pickerOptions("Indicator source")).toContain("Tor exits100");
     expect(screen.getByText(/The Spamhaus Project/)).toBeInTheDocument();
   });
 

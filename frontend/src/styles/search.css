@@ -24,9 +24,7 @@
 }
 .tfilters input,
 .tfilters select,
-.sclear,
 .spager button,
-.search .chip-btn,
 .search .achip {
   font: inherit;
   font-size: 13px;
@@ -39,13 +37,12 @@
 }
 .tfilters input[type="search"],
 .tfilters input[type="text"] {
-  width: 260px;
+  width: 320px;
   max-width: 100%;
 }
 .tfilters select {
   max-width: 100%;
 }
-.search .chip-btn,
 .search .achip {
   border-radius: 999px;
   padding: 4px 11px;
@@ -53,22 +50,84 @@
   color: var(--muted);
   cursor: pointer;
 }
+/* Toggles carry no box until they are on: the outline itself says "this filter applies". */
+.search .chip-btn,
+.search .sev-chip {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  padding: 5px 9px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.search .chip-btn:hover,
+.search .sev-chip:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
 .search .chip-btn[aria-pressed="true"] {
   color: var(--text);
-  border-color: var(--text);
-  background: var(--panel-2);
   font-weight: 600;
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
-.search .chip-btn[aria-expanded="true"] {
-  color: var(--text);
+.fgroups {
+  gap: 8px 20px;
 }
-.statuschips,
-.sevchips,
-.morefilters {
+.fgroup {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 2px;
   align-items: center;
+}
+.fgroups .fgroup + .fgroup {
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+}
+.flabel {
+  font-size: 12px;
+  color: var(--faint);
+  margin-right: 6px;
+}
+.fmore,
+.sclear {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  cursor: pointer;
+  text-underline-offset: 3px;
+}
+.fmore {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--scope);
+}
+/* Drawn chevron: points down when closed, up when open. */
+.fmore::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.fmore[aria-expanded="true"]::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+.sclear {
+  color: var(--muted);
+}
+.fmore:hover,
+.sclear:hover {
+  text-decoration: underline;
 }
 /* Severity chips: colour is reinforced by a filled dot and bold label when pressed (visible without colour). */
 .search .sev-chip {
@@ -76,14 +135,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: inherit;
-  font-size: 12.5px;
-  color: var(--muted);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 4px 11px 4px 9px;
-  cursor: pointer;
+  padding-left: 8px;
 }
 .search .sev-chip[data-sev="med"] {
   --c: var(--sev-med);
@@ -101,15 +153,11 @@
   box-sizing: border-box;
   border: 2px solid var(--c);
 }
-.search .sev-chip:hover {
-  border-color: var(--c);
-  color: var(--text);
-}
 .search .sev-chip[aria-pressed="true"] {
   color: var(--text);
   font-weight: 600;
-  border-color: var(--c);
-  background: color-mix(in srgb, var(--c) 16%, var(--panel));
+  background: color-mix(in srgb, var(--c) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent);
 }
 .search .sev-chip[aria-pressed="true"] i {
   background: var(--c);
@@ -148,6 +196,7 @@
 .tfilters input:focus-visible,
 .tfilters select:focus-visible,
 .sclear:focus-visible,
+.fmore:focus-visible,
 .spager button:focus-visible,
 .spager:focus-visible,
 .skip-pager:focus-visible,
@@ -155,7 +204,6 @@
   outline: 2px solid var(--scope);
   outline-offset: 1px;
 }
-.sclear,
 .spager button {
   cursor: pointer;
 }
@@ -411,6 +459,11 @@
   .sortbox {
     margin-left: 0;
   }
+  /* Groups stack on phones, so the divider between them would float. */
+  .fgroups .fgroup + .fgroup {
+    padding-left: 0;
+    border-left: 0;
+  }
   /* Grid on table elements: Safari may drop table semantics; each cell still reads in order. */
   .ttable,
   .ttable tbody {
@@ -463,4 +516,125 @@
     grid-area: added;
     text-align: right;
   }
+}
+
+/* Pickers (Base UI Select). The popup renders in a portal on <body>, so these are not scoped to .search. */
+.pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 150px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  text-align: start;
+}
+.pick:hover {
+  border-color: var(--muted);
+}
+.pick[data-popup-open] {
+  border-color: var(--scope);
+}
+.pick:focus-visible {
+  outline: 2px solid var(--scope);
+  outline-offset: 1px;
+}
+.pick-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-chev {
+  flex: none;
+  color: var(--muted);
+  transition: transform 120ms ease-out;
+}
+.pick[data-popup-open] .pick-chev {
+  transform: rotate(180deg);
+}
+.pick-pos {
+  z-index: 50;
+  outline: 0;
+}
+.pick-pop {
+  min-width: var(--anchor-width);
+  max-height: min(360px, var(--available-height));
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 120ms ease-out,
+    transform 120ms ease-out;
+}
+.pick-pop[data-starting-style],
+.pick-pop[data-ending-style] {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+.pick-list {
+  outline: 0;
+}
+.pick-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--text);
+  border-radius: 4px;
+  cursor: pointer;
+  outline: 0;
+  user-select: none;
+}
+.pick-item[data-highlighted] {
+  background: var(--panel-2);
+}
+.pick-item[data-selected] {
+  font-weight: 600;
+}
+.pick-text {
+  flex: 1;
+  white-space: nowrap;
+}
+.pick-meta {
+  margin-left: 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+/* Single choice: a bare tick. Multiple: a checkbox square that fills when picked. */
+.pick-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--scope);
+}
+.pick-item[data-multi] .pick-mark {
+  border: 1.5px solid var(--muted);
+  border-radius: 3px;
+  color: var(--bg);
+}
+.pick-item[data-multi][data-selected] .pick-mark {
+  background: var(--scope);
+  border-color: var(--scope);
+}
+.pick-empty {
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--muted);
 }

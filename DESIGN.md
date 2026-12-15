@@ -8,14 +8,14 @@ colors:
   live-light: "#b3261e"
   on-live: "#13202d"
   on-live-light: "#ffffff"
-  sev-crit: "#ff6b5e"
-  sev-crit-light: "#b3261e"
-  sev-high: "#f5a04a"
-  sev-high-light: "#9a4700"
-  sev-med: "#e2c044"
-  sev-med-light: "#735600"
-  sev-low: "#4ccf8f"
-  sev-low-light: "#0a7146"
+  sev-crit: "#fb5f64"
+  sev-crit-light: "#b3363d"
+  sev-high: "#f49e39"
+  sev-high-light: "#703406"
+  sev-med: "#f2dd5a"
+  sev-med-light: "#89691b"
+  sev-low: "#46d193"
+  sev-low-light: "#195c2e"
   bg: "#0f1720"
   bg-light: "#f3f5f8"
   panel: "#141e29"
@@ -84,7 +84,7 @@ rounded:
 spacing:
   gutter: "16px"
   stack: "14px"
-  lane-gap: "12px"
+  lane-gap: "12px 32px"
 components:
   outlook-chip:
     backgroundColor: "{colors.live}"
@@ -156,7 +156,7 @@ A cool slate (night) or cool grey (day) ground with ink text, a five-step red ou
 - **Live Red** (`--live`): exploitation now. New-KEV count when non-zero, the KEV marker in rows, the Exploited now tick and its Warning tag, the solid level chip, and the base of the outlook ramp.
 
 ### Tertiary
-- **Severity set** (`--sev-crit`, `--sev-high`, `--sev-med`, `--sev-low`): per-CVE CVSS dots, scores and chips. `--sev-high` also colours the Watch tag and the Likely next tick. Each has a darker day-edition value so text clears 4.5:1 on every surface.
+- **Severity set** (`--sev-crit`, `--sev-high`, `--sev-med`, `--sev-low`): per-CVE CVSS dots, scores and chips. `--sev-high` also colours the Watch tag and the Likely next tick. Each has a darker day-edition value so text clears 4.5:1 on every surface. Neighbouring severities (crit/high, high/med, med/low, the order they stack in the volume chart) also differ by at least 8 OKLab ΔE×100 under simulated protan and deutan vision and 15 for normal vision; in the day edition that means a lightness ladder (Medium a light gold between a dark rust High and a dark green Low) rather than four similar mid-tones.
 
 ### Neutral
 - **Ground** (`--bg`), **Panel** (`--panel`), **Panel Recess** (`--panel-2`, hover rows and skeletons), **Hairline** (`--line`, all borders and row rules).
@@ -199,7 +199,7 @@ A cool slate (night) or cool grey (day) ground with ink text, a five-step red ou
 
 ## Layout
 
-Full-width stacked bands inside a 16px gutter (safe-area aware): top bar, outlook banner, map row, lanes. Bands stack with a 14px gap. The map row puts the map wide on the left and a side column on the right (Active warnings by default, switchable to Top countries; a selected country replaces either); under 820px the column drops below the map. Lanes are a four-column grid with 12px gaps, two columns under 1100px, one under 560px. Each lane shows five 51px rows and scrolls inside itself (contained overscroll, thin scrollbar), so lane heights stay equal and the page does not grow with the data.
+Full-width stacked bands inside a 16px gutter (safe-area aware): top bar, outlook banner, map row, lanes. Bands stack with a 14px gap. The map row puts the map wide on the left and a side column on the right (Active warnings by default, switchable to Top countries; a selected country replaces either); under 820px the column drops below the map. Lanes are a four-column grid with 32px column and 12px row gaps, two columns under 1100px, one under 560px. Each lane shows five 51px rows and scrolls inside itself (contained overscroll, thin scrollbar), so lane heights stay equal and the page does not grow with the data.
 
 The banner is a grid: head row (chip, headline with the "Set by" line, then scale and stamp right-aligned), and a counts row under a tinted hairline. Under 640px the scale and stamp left-align and the steps tighten.
 
@@ -234,7 +234,7 @@ A single bulletin band. The section sets `--p` to the level's `CHORO_STEPS` shar
 DOM chrome over the map (the map style draws no text). Five swatches in the ramp's land/live mix (14x9px, `--border-geo` hairline), each labelled with its event-count range in mono, then "events · N countries · range" and the DB-IP credit. Empty buckets are omitted.
 
 ### Lanes
-Panel cards with a head (8px tick, 15px 600 title, optional tag, mono count right), a muted sub-line, then scrolling rows.
+Open columns, not panel cards: no fill or frame, a 1px `--line` hairline above each lane, 32px between columns. A head (8px tick, 15px 600 title, optional tag, mono count right), a muted sub-line over a hairline, then scrolling rows that bleed 8px past the text column so the hover fill clears the text.
 - **Tags:** WARNING on Exploited now (`--live`), WATCH on Likely next (`--sev-high`). Uppercase 700 11px, 3px radius, text in the tag colour, border at 60% and fill at 10% of it. Loud now and Fresh criticals carry no tag.
 - **Rows:** 51px, a severity dot, mono id and score (score coloured for crit and high), right-aligned meta that drops tags rather than overlap, and a muted one-line title. Hover is panel-2; focus is a 2px scope outline inset.
 

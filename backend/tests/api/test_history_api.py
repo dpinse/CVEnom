@@ -152,6 +152,13 @@ async def test_stories_newest_first_and_total(db_session):
     assert (await get(db_session, "/api/stories?source=other")).json()["total"] == 1
     assert (await get(db_session, "/api/stories?source=OTH")).json()["total"] == 1  # partial, any case
     assert (await get(db_session, "/api/stories?source=o%25")).json()["total"] == 0  # % is literal
+    # The source picker: exact names, several at once, with per-source counts that ignore the pick.
+    b3 = (await get(db_session, "/api/stories?sources=other,src")).json()
+    assert b3["total"] == 6 and b3["sources"] == {"src": 5, "other": 1}
+    b4 = (await get(db_session, "/api/stories?sources=other")).json()
+    assert b4["total"] == 1 and b4["sources"] == {"src": 5, "other": 1}
+    assert (await get(db_session, "/api/stories?sources=OTH")).json()["total"] == 0  # exact, unlike source=
+    assert (await get(db_session, "/api/stories?sources=" + ",".join(f"s{i}" for i in range(51)))).status_code == 422
     for bad in ("page=0", "page=10001", "page_size=0", "page_size=101", "q=" + "a" * 201,
                 "source=" + "a" * 65):
         assert (await get(db_session, f"/api/stories?{bad}")).status_code == 422

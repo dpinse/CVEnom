@@ -18,9 +18,9 @@ from cvenom.pipeline import lane_views
 from cvenom.readmodels import (
     ADDED_DAYS,
     SEV_KEYS,
+    STATUS_KEYS,
     AddedKey,
     SortKey,
-    StatusKey,
     country_activity,
     cve_search_filters,
     cve_search_order,
@@ -45,6 +45,7 @@ from .deps import (
     current_user,
     public_or_user,
     restricted_sources,
+    source_list,
 )
 from .ratelimit import rate_limit
 from .schemas_api import (
@@ -78,7 +79,7 @@ CACHE_PATHS: dict[str, frozenset[str]] = {
     "/api/geo": frozenset({"window_hours", "range"}),
     "/api/stories/loud": frozenset({"limit", "range"}),
     # free-text `q` is not allowed: it bypasses the cache so arbitrary strings cannot fill Redis
-    "/api/stories": frozenset({"source", "kind", "from", "to", "added", "page", "page_size"}),
+    "/api/stories": frozenset({"source", "sources", "kind", "from", "to", "added", "page", "page_size"}),
 }
 
 def _utf8_query(request: Request) -> None:
@@ -108,11 +109,11 @@ def _loud_since() -> datetime:
     return _now() - timedelta(hours=get_settings().loud_window_hours)
 
 
-def _parse_sev(raw: str | None) -> tuple[str, ...]:
+def _parse_csv(raw: str | None, allowed: tuple[str, ...]) -> tuple[str, ...]:
     if not raw:
         return ()
     keys = [k.strip() for k in raw.split(",") if k.strip()]
-    if not keys or any(k not in SEV_KEYS for k in keys):
+    if not keys or any(k not in allowed for k in keys):
         raise HTTPException(status_code=422, detail={"error": "validation_error"})
     return tuple(dict.fromkeys(keys))
 
@@ -223,7 +224,7 @@ def _legacy_conds(
 def search_cves(
     q: Annotated[str | None, Query(max_length=200)] = None,
     added: AddedKey = "any",
-    status: StatusKey = "all",
+    status: Annotated[str | None, Query(max_length=60)] = None,
     exclude_kev: bool = False,
     sev: Annotated[str | None, Query(max_length=40)] = None,
     poc: bool | None = None,
@@ -245,7 +246,8 @@ def search_cves(
 ) -> dict:
     now = _now()
     hidden = restricted_sources(user)
-    sev_keys = _parse_sev(sev)
+    sev_keys = _parse_csv(sev, SEV_KEYS)
+    status_keys = tuple(k for k in _parse_csv(status, STATUS_KEYS) if k != "all")
 
     exact_id = None
     if q and CVE_ID_RE.fullmatch(q.strip().upper()):
@@ -256,7 +258,7 @@ def search_cves(
             *cve_search_filters(
                 now,
                 added=added,
-                status=status,
+                status=status_keys,
                 exclude_kev=exclude_kev,
                 sev=sev_keys,
                 poc=poc,
@@ -295,7 +297,7 @@ def search_cves(
         sort = "due"
     if sort == "due" and exact_id is None:  # soonest deadline first, KEV only
         conds += [Cve.kev.is_(True), Cve.kev_due.is_not(None)]
-    order = cve_search_order(now, sort, status=status, hidden=hidden | ADVISORY_SOURCES)
+    order = cve_search_order(now, sort, status=status_keys, hidden=hidden | ADVISORY_SOURCES)
 
     total = session.scalar(select(func.count()).select_from(Cve).where(*conds)) or 0
     rows = session.scalars(
@@ -552,7 +554,8 @@ def stories_loud(
 @router.get("/stories", response_model=StoryListOut)
 def stories_search(
     q: Annotated[str | None, Query(max_length=200)] = None,
-    source: Annotated[str | None, Query(max_length=64)] = None,
+    source: Annotated[str | None, Query(max_length=64)] = None,  # legacy free-text match
+    sources: Annotated[str | None, Query(max_length=1000)] = None,  # comma list of exact names
     kind: Literal["news", "ransomware", "advisory"] = "news",
     from_: Annotated[date | None, Query(alias="from")] = None,
     to: date | None = None,
@@ -574,10 +577,11 @@ def stories_search(
     # anonymous callers the restricted filter still applies in SQL, so kind=ransomware yields
     # no rows and a zero total.
     only = {"ransomware": RESTRICTED_SOURCES, "advisory": ADVISORY_SOURCES}.get(kind, frozenset())
-    items, total = search_stories(
+    items, total, per_source = search_stories(
         session,
         q=q,
         source=source,
+        sources=source_list(sources),
         start=start,
         end=end,
         page=page,
@@ -585,7 +589,9 @@ def stories_search(
         exclude_sources=hidden if only else hidden | RESTRICTED_SOURCES | ADVISORY_SOURCES,
         include_sources=only,
     )
-    return {"items": items, "page": page, "page_size": page_size, "total": total}
+    return {
+        "items": items, "page": page, "page_size": page_size, "total": total, "sources": per_source,
+    }
 
 
 @router.get("/story", response_model=StoryDetailOut)

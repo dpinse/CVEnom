@@ -40,7 +40,7 @@ const STATUS: Record<LaneDef["k"], string> = {
   exploited: "status=exploited",
   likely: "status=likely",
   loud: "status=news",
-  fresh: "status=critical&exclude_kev=1",
+  fresh: "sev=crit&exclude_kev=1",
 };
 /** Dashboard deep link into Threats: lane -> status, range -> added. */
 export function threatsHref(k: LaneDef["k"], range: RangeKey): string {

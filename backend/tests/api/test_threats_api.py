@@ -87,6 +87,19 @@ async def test_status_filters(db_session):
     assert got["news"] == {"CVE-2024-0004"}
     assert got["critical"] == {"CVE-2024-0001", "CVE-2024-0003"}
     assert (await get(db_session, "/api/cves?status=nope")).status_code == 422
+    assert (await get(db_session, "/api/cves?status=exploited,nope")).status_code == 422
+
+
+async def test_several_statuses_are_a_union(db_session):
+    cve(db_session, "CVE-2024-0001", published=OLD, kev=True, kev_added=TODAY)
+    cve(db_session, "CVE-2024-0002", published=NOW, epss_percentile=0.99)
+    cve(db_session, "CVE-2024-0003", published=OLD, epss_percentile=0.99)  # likely, but outside the window
+    cve(db_session, "CVE-2024-0004", published=OLD)
+    story(db_session, 1, ["CVE-2024-0004"])
+    got = set(ids(await get(db_session, "/api/cves?status=exploited,likely,news&added=week")))
+    # Each status keeps its own "added": KEV date, published date, story date.
+    assert got == {"CVE-2024-0001", "CVE-2024-0002", "CVE-2024-0004"}
+    assert set(ids(await get(db_session, "/api/cves?status=all,exploited"))) == {"CVE-2024-0001"}
 
 
 async def test_exclude_kev(db_session):
