@@ -401,7 +401,7 @@ describe("SummaryLine", () => {
       http.get("http://localhost/api/summary", () =>
         HttpResponse.json({
           range: "7d",
-          new_kev: 3,
+          new_kev: 71,
           new_kev_cisa: 3,
           kev_due_soon: 2,
           new_critical: 11,
@@ -415,10 +415,15 @@ describe("SummaryLine", () => {
     expect(screen.getByText("Set by 3 new CISA KEV listings and 2 KEV deadlines this week.")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Level 4 of 5" })).toBeInTheDocument();
     const hrefOf = (name: RegExp) => screen.getByRole("link", { name }).getAttribute("href");
-    await waitFor(() => expect(screen.getByRole("link", { name: /new KEV listings/ })).toHaveTextContent("3"));
+    // all KEV listings, with the CISA share that sets the outlook beside it
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: /new KEV listings/ })).toHaveTextContent(
+        "71new KEV listings· 3 from CISA",
+      ),
+    );
     expect(hrefOf(/new KEV listings/)).toBe("/threats?status=exploited&added=week");
     expect(hrefOf(/KEV deadlines this week/)).toBe("/threats?due=7d");
-    expect(hrefOf(/new critical CVEs/)).toBe("/threats?status=critical&exclude_kev=1&added=week");
+    expect(hrefOf(/new critical CVEs/)).toBe("/threats?sev=crit&exclude_kev=1&added=week");
     expect(hrefOf(/public exploits published/)).toBe("/threats?poc=1&added=week");
     expect(screen.getByRole("link", { name: /new critical CVEs/ })).toHaveTextContent("11");
   });
