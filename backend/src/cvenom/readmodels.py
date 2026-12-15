@@ -358,14 +358,22 @@ def search_stories(
     page_size: int,
     exclude_sources: frozenset[str] = frozenset(),
     include_sources: frozenset[str] = frozenset(),
-) -> tuple[list[dict], int]:
+    sources: tuple[str, ...] = (),
+) -> tuple[list[dict], int, dict[str, int]]:
     """History search. `end` is exclusive. exclude_sources applies to page and count;
-    a non-empty include_sources keeps only those sources (exclude still wins)."""
+    a non-empty include_sources keeps only those sources (exclude still wins). `sources` picks
+    exact source names. Also returns the story count per source the caller may see, for the
+    source picker (whole store for this kind, not narrowed by the other filters)."""
     conds = []
     if include_sources:
         conds.append(Story.source.in_(include_sources))
     if exclude_sources:
         conds.append(Story.source.not_in(exclude_sources))
+    per_source = dict(
+        session.execute(select(Story.source, func.count()).where(*conds).group_by(Story.source)).all()
+    )
+    if sources:
+        conds.append(Story.source.in_(sources))
     if q:
         pat = f"%{_escape_like(q)}%"
         conds.append(or_(Story.title.ilike(pat, escape="\\"), Story.summary.ilike(pat, escape="\\")))
@@ -383,7 +391,7 @@ def search_stories(
         .limit(page_size)
         .offset((page - 1) * page_size)
     ).all()
-    return _story_dicts(session, rows), int(total)
+    return _story_dicts(session, rows), int(total), {k: int(v) for k, v in per_source.items()}
 
 
 def story_detail(session, url: str, exclude_sources: frozenset[str] = frozenset()) -> dict | None:
@@ -400,7 +408,7 @@ def story_detail(session, url: str, exclude_sources: frozenset[str] = frozenset(
 
 AddedKey = Literal["any", "day", "week", "14d", "month", "90d", "year"]
 ADDED_DAYS: dict[str, int] = {"day": 1, "week": 7, "14d": 14, "month": 30, "90d": 90, "year": 365}
-StatusKey = Literal["all", "exploited", "likely", "news", "critical"]
+STATUS_KEYS: tuple[str, ...] = ("all", "exploited", "likely", "news", "critical")
 SevKey = Literal["low", "med", "high", "crit"]
 SEV_KEYS: tuple[str, ...] = ("low", "med", "high", "crit")
 SortKey = Literal["newest", "hot", "trending", "due", "kev_added", "published", "cvss", "priority"]
@@ -508,7 +516,7 @@ def cve_search_filters(
     now: datetime,
     *,
     added: str = "any",
-    status: str = "all",
+    status: str | tuple[str, ...] = "all",
     exclude_kev: bool = False,
     sev: tuple[str, ...] = (),
     poc: bool | None = None,
@@ -525,24 +533,33 @@ def cve_search_filters(
     """
     conds: list = []
     days = None if due else ADDED_DAYS.get(added)
-    if status == "exploited":
-        conds.append(exploited_since(now, days) if days else Cve.kev.is_(True))
-    elif status == "likely":
-        conds += [
-            Cve.kev.is_not(True),
-            Cve.epss_percentile >= get_settings().epss_percentile_threshold,
-        ]
-    elif status == "critical":
-        conds.append(Cve.cvss >= 9.0)
-    elif status == "news":
-        link = (
-            select(StoryCveLink.cve_id)
-            .join(Story, Story.id == StoryCveLink.story_id)
-            .where(StoryCveLink.cve_id == Cve.cve_id, *_visible_story(hidden))
-        )
-        if days:
-            link = link.where(Story.published >= added_start(now, added))
-        conds.append(exists(link))
+    statuses = {status} if isinstance(status, str) else set(status)
+    statuses.discard("all")
+    # Several statuses are a union (Exploited OR In the news), like the severity chips;
+    # each branch keeps its own meaning of "added".
+    plain_window = Cve.published >= added_start(now, added) if days and not poc else None
+    branches: list = []
+    for st in sorted(statuses):
+        if st == "exploited":
+            branches.append(exploited_since(now, days) if days else Cve.kev.is_(True))
+        elif st == "news":
+            link = (
+                select(StoryCveLink.cve_id)
+                .join(Story, Story.id == StoryCveLink.story_id)
+                .where(StoryCveLink.cve_id == Cve.cve_id, *_visible_story(hidden))
+            )
+            if days:
+                link = link.where(Story.published >= added_start(now, added))
+            branches.append(exists(link))
+        else:
+            pred = (
+                and_(Cve.kev.is_not(True), Cve.epss_percentile >= get_settings().epss_percentile_threshold)
+                if st == "likely"
+                else Cve.cvss >= 9.0  # legacy "critical": the UI now sends sev=crit
+            )
+            branches.append(pred if plain_window is None else and_(pred, plain_window))
+    if branches:
+        conds.append(or_(*branches))
     if exclude_kev:
         conds.append(Cve.kev.is_not(True))
     if poc:
@@ -553,9 +570,9 @@ def cve_search_filters(
         conds.append(or_(*[_sev_pred(k) for k in sev]))
     if due:
         conds.append(kev_due_within(now, 7))
-    # Plain published window: only when no other status/poc rule already defines "added".
-    if days and status not in ("exploited", "news") and not poc:
-        conds.append(Cve.published >= added_start(now, added))
+    # Plain published window: only when no status/poc rule already defines "added".
+    if plain_window is not None and not branches:
+        conds.append(plain_window)
     if q:
         pat = f"%{_escape_like(q)}%"
 
@@ -600,7 +617,7 @@ def priority_order(now: datetime) -> tuple:
 
 
 def cve_search_order(
-    now: datetime, sort: str, *, status: str = "all", hidden: frozenset[str] = frozenset()
+    now: datetime, sort: str, *, status: str | tuple[str, ...] = "all", hidden: frozenset[str] = frozenset()
 ) -> tuple:
     if sort == "hot":
         return (_hot_expr(now, hidden).desc(), Cve.cve_id)
@@ -617,7 +634,7 @@ def cve_search_order(
         return (Cve.kev_due.asc(), Cve.cve_id)
     if sort == "kev_added":  # legacy History order
         return (Cve.kev_added.desc().nulls_last(), Cve.cve_id)
-    if sort == "newest" and status == "exploited":
+    if sort == "newest" and status in ("exploited", ("exploited",)):
         return (Cve.kev_added.desc().nulls_last(), Cve.published.desc().nulls_last(), Cve.cve_id)
     if sort == "cvss":
         return (Cve.cvss.desc().nulls_last(), Cve.published.desc().nulls_last(), Cve.cve_id)

@@ -12,7 +12,14 @@ from sqlalchemy.orm import Session
 from cvenom.intel import actor_detail, search_actors, search_indicators
 from cvenom.models import User
 
-from .deps import SessionDep, current_user, public_or_user, require_user, restricted_sources
+from .deps import (
+    SessionDep,
+    current_user,
+    public_or_user,
+    require_user,
+    restricted_sources,
+    source_list,
+)
 from .ratelimit import rate_limit
 from .routes_read import _utf8_query
 from .schemas_api import ActorDetail, ActorListOut, IndicatorListOut
@@ -30,14 +37,14 @@ IndicatorTypeQ = Literal["ip", "cidr", "domain", "url", "md5", "sha1", "sha256"]
 def indicators(
     q: Annotated[str | None, Query(max_length=2048)] = None,
     type_: Annotated[IndicatorTypeQ | None, Query(alias="type")] = None,
-    source: Annotated[str | None, Query(max_length=32)] = None,
+    source: Annotated[str | None, Query(max_length=400)] = None,  # comma list
     page: Annotated[int, Query(ge=1, le=1000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 50,
     session: Session = SessionDep,
     _user: User = Depends(require_user),  # raw indicators are for signed-in users only
 ) -> dict:
     return search_indicators(
-        session, q=q, type_=type_, source=source, page=page, page_size=page_size
+        session, q=q, type_=type_, sources=source_list(source), page=page, page_size=page_size
     )
 
 

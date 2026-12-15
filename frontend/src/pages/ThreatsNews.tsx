@@ -6,6 +6,7 @@ import { relTime } from "../lib/relTime";
 import { useSelection } from "../lib/selection";
 import { Text } from "../lib/text";
 import { useAuth } from "../lib/useAuth";
+import { MultiPicker } from "../components/Picker";
 import { isRansomwareSource, RansomwareCredit } from "../components/RansomwareCredit";
 import type { StoryItem, StoryQuery } from "../lib/types";
 import {
@@ -21,18 +22,19 @@ import {
   AddedSelect,
   parseAdded,
   SkipToPagination,
+  parseSources,
 } from "./threatsShared";
 
 export const STORY_FILTER_KEYS = ["q", "source", "added", "page"] as const;
-const MAX_SOURCE = 64;
 
 /** Pure: reads the Stories filters from URL params, silently dropping every invalid value. */
 export function parseStoryFilters(sp: URLSearchParams): StoryQuery & { page: number } {
   const out: StoryQuery & { page: number } = { page: parsePage(sp.get("page")) };
   const q = cleanQ(sp.get("q"));
   if (q) out.q = q;
-  const source = sp.get("source")?.trim().slice(0, MAX_SOURCE).trim();
-  if (source) out.source = source;
+  // Exact source names from the picker, comma separated (the API's `sources`).
+  const sources = parseSources(sp.get("source"));
+  if (sources.length) out.sources = sources.join(",");
   const added = parseAdded(sp.get("added"));
   if (added !== "any") out.added = added;
   return out;
@@ -74,14 +76,17 @@ function Row({
 
 export type StoryKind = "news" | "ransomware" | "advisory";
 
-/** The Ransomware tab: ransomware.live is members-only, so guests get a one-line notice instead of an empty list. */
+/**
+ * The Ransomware tab: ransomware.live is members-only, so guests get a one-line notice instead of an empty list.
+ * No credit on the notice: it shows none of ransomware.live's records (members see the credit with them).
+ */
 export function ThreatsRansomware() {
   const { user, ready } = useAuth();
   if (!ready) return null;
   if (!user)
     return (
       <p className="sempty" data-testid="ransomware-signin">
-        Sign in to see ransomware activity. <RansomwareCredit />
+        Sign in to see ransomware activity.
       </p>
     );
   return <ThreatsNews kind="ransomware" />;
@@ -101,7 +106,7 @@ export default function ThreatsNews({ kind = "news" }: { kind?: StoryKind } = {}
 
   const { data, error, isFetching, isPlaceholderData } = useStorySearch({
     ...filters,
-    ...(ransom ? { source: undefined } : {}),
+    ...(ransom ? { sources: undefined } : {}),
     kind,
     page_size: PAGE_SIZE,
   });
@@ -119,11 +124,12 @@ export default function ThreatsNews({ kind = "news" }: { kind?: StoryKind } = {}
     else errorText = "Couldn't load results. Try again shortly.";
   }
 
-  // An unchanged value must not write: update() resets the page.
-  const commitSource = (v: string) => {
-    const t = v.trim();
-    if (t !== (filters.source ?? "")) update({ source: t });
-  };
+  const picked = parseSources(sp.get("source"));
+  const counts = data?.sources ?? {};
+  // A picked source with no stories yet still shows, so it can be unticked.
+  const sourceOptions = [...new Set([...Object.keys(counts), ...picked])]
+    .sort((a, b) => a.localeCompare(b))
+    .map((s) => ({ value: s, label: s, meta: counts[s] !== undefined ? String(counts[s]) : undefined }));
 
   const clear = () => {
     q.reset();
@@ -154,21 +160,14 @@ export default function ThreatsNews({ kind = "news" }: { kind?: StoryKind } = {}
             onChange={(v) => update({ added: v === "any" ? undefined : v }, true)}
           />
           {!ransom && (
-            <label className="f-src">
-              <span className="sr-only">Story source</span>
-              <input
-                type="text"
-                placeholder="Source"
-                maxLength={MAX_SOURCE}
-                defaultValue={filters.source ?? ""}
-                key={filters.source ?? ""}
-                onBlur={(e) => commitSource(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") commitSource(e.currentTarget.value);
-                }}
-                autoComplete="off"
-              />
-            </label>
+            <MultiPicker
+              label="Story source"
+              values={picked}
+              options={sourceOptions}
+              anyLabel="Any source"
+              noun="sources"
+              onChange={(v) => update({ source: v.join(",") || undefined }, true)}
+            />
           )}
           <button type="button" className="sclear" onClick={clear}>
             Clear filters

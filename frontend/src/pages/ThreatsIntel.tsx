@@ -8,12 +8,14 @@ import { decodeEntities, ExternalLink, Text } from "../lib/text";
 import { useAuth } from "../lib/useAuth";
 import type { ActorItem, Indicator, IndicatorListOut, IndicatorType } from "../lib/types";
 import { countryName, isIso2 } from "../components/geoSummary";
+import { MultiPicker, SelectField } from "../components/Picker";
 import {
   cleanQ,
   OutOfRange,
   PAGE_SIZE,
   Pager,
   parsePage,
+  parseSources,
   SkipToPagination,
   useDebouncedQ,
   usePager,
@@ -63,7 +65,7 @@ export function parseIndicatorFilters(sp: URLSearchParams) {
   const q = sp.get("q")?.trim().slice(0, MAX_IOC_Q).trim() || undefined;
   const t = sp.get("type");
   const type = TYPES.some((x) => x.key === t) ? (t as IndicatorType) : undefined;
-  const source = sp.get("source")?.trim().slice(0, 32) || undefined;
+  const source = parseSources(sp.get("source")).join(",") || undefined;
   return { q, type, source, page: parsePage(sp.get("page")) };
 }
 
@@ -139,7 +141,14 @@ function IndicatorsTab() {
   const items = data?.items ?? [];
   const outOfRange = data !== undefined && items.length === 0 && total > 0 && filters.page > 1;
   const errorText = errorTextOf(error);
-  const sources = Object.keys(data?.sources ?? {}).sort();
+  const picked = parseSources(filters.source ?? null);
+  const counts = data?.sources ?? {};
+  // A picked source with no indicators still shows, so it can be unticked.
+  const sourceOptions = [...new Set([...Object.keys(counts), ...picked])].sort().map((s) => ({
+    value: s,
+    label: SOURCE_LABEL[s] ?? s,
+    meta: counts[s] !== undefined ? String(counts[s]) : undefined,
+  }));
   const clear = () => {
     q.reset();
     setSp((prev) => {
@@ -164,29 +173,20 @@ function IndicatorsTab() {
               spellCheck={false}
             />
           </label>
-          <label className="f-inline">
-            <span className="sr-only">Indicator type</span>
-            <select value={filters.type ?? ""} onChange={(e) => update({ type: e.target.value }, true)}>
-              <option value="">Any type</option>
-              {TYPES.map((t) => (
-                <option key={t.key} value={t.key}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="f-inline">
-            <span className="sr-only">Indicator source</span>
-            <select value={filters.source ?? ""} onChange={(e) => update({ source: e.target.value }, true)}>
-              <option value="">Any source</option>
-              {[...new Set([...sources, ...(filters.source ? [filters.source] : [])])].map((s) => (
-                <option key={s} value={s}>
-                  {SOURCE_LABEL[s] ?? s}
-                  {data?.sources[s] !== undefined ? ` (${data.sources[s]})` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SelectField
+            label="Indicator type"
+            value={filters.type ?? ""}
+            onChange={(v) => update({ type: v || undefined }, true)}
+            options={[{ value: "", label: "Any type" }, ...TYPES.map((t) => ({ value: t.key, label: t.label }))]}
+          />
+          <MultiPicker
+            label="Indicator source"
+            values={picked}
+            options={sourceOptions}
+            anyLabel="Any source"
+            noun="sources"
+            onChange={(v) => update({ source: v.join(",") || undefined }, true)}
+          />
           <button type="button" className="sclear" onClick={clear}>
             Clear filters
           </button>

@@ -248,6 +248,8 @@ export interface StoryListOut {
   page: number;
   page_size: number;
   total: number;
+  /** Story count per source for this kind (not narrowed by the other filters), for the source picker. */
+  sources: Record<string, number>;
 }
 /** GET /story?url=: a story plus its ingest `details` ({} when none). Details strings are entity-escaped. */
 export interface StoryDetailOut extends StoryItem {
@@ -255,13 +257,16 @@ export interface StoryDetailOut extends StoryItem {
 }
 /** `added` is the Threats/News "Added" window (any|day|week|14d|month|90d|year). */
 export type AddedKey = "any" | "day" | "week" | "14d" | "month" | "90d" | "year";
-export type StatusKey = "all" | "exploited" | "likely" | "news" | "critical";
+export type StatusKey = "exploited" | "likely" | "news";
 export type SevKey = "low" | "med" | "high" | "crit";
 export type ThreatsSort = "newest" | "hot" | "trending" | "priority" | "due";
 export interface StoryQuery {
   added?: AddedKey;
   q?: string;
+  /** legacy free-text match on the source name */
   source?: string;
+  /** comma list of exact source names (the picker) */
+  sources?: string;
   /** "news" (default) excludes ransomware.live and advisory items; "ransomware" (members only) and "advisory"
    * return only theirs. */
   kind?: "news" | "ransomware" | "advisory";
@@ -301,7 +306,8 @@ export interface CountryActivity {
 export interface CveQuery {
   q?: string;
   added?: AddedKey;
-  status?: StatusKey;
+  /** comma list of exploited|likely|news (a union); empty = any */
+  status?: string;
   exclude_kev?: boolean;
   /** comma list of low|med|high|crit; empty = any */
   sev?: string;

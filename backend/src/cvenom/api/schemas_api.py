@@ -241,6 +241,7 @@ class StoryListOut(BaseModel):
     page: int
     page_size: int
     total: int
+    sources: dict[str, int] = {}  # story count per source for this kind, for the source picker
 
 
 class StoryDetailOut(StoryItem):

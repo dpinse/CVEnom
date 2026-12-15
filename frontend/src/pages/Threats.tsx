@@ -7,6 +7,7 @@ import { relTime } from "../lib/relTime";
 import { Text } from "../lib/text";
 import type { CveItem } from "../lib/types";
 import { severityOf, type Sev } from "../components/LaneRow";
+import { SelectField } from "../components/Picker";
 import {
   FILTER_KEYS,
   parseThreatFilters,
@@ -69,7 +70,8 @@ function ResultRow({ item, filters, now }: { item: CveItem; filters: ThreatFilte
   const navigate = useNavigate();
   const scored = item.cvss !== null;
   const sev = severityOf(item.cvss);
-  const addedAt = filters.status === "exploited" && item.kev_added ? item.kev_added : item.published;
+  const onlyExploited = filters.status.length === 1 && filters.status[0] === "exploited";
+  const addedAt = onlyExploited && item.kev_added ? item.kev_added : item.published;
   const to = `/threats/${item.cve_id}`;
   return (
     <tr
@@ -155,19 +157,20 @@ function ThreatsCves() {
     else errorText = "Couldn't load results. Try again shortly.";
   }
 
-  const toggleSev = (key: string) => {
-    const on = new Set<string>(filters.sev);
+  // Both chip groups are rewritten from parsed filters, so a legacy status=critical link
+  // turns into sev=crit on the first edit instead of re-adding Critical forever.
+  const chipParams = (patch: Patch): Patch => ({
+    status: filters.status.join(",") || undefined,
+    sev: filters.sev.join(",") || undefined,
+    ...patch,
+  });
+  /** Multi-select chip group: flips one key and writes the rest in canonical order. */
+  const toggle = (param: "sev" | "status", all: readonly { key: string }[], current: string[], key: string) => {
+    const on = new Set(current);
     if (on.has(key)) on.delete(key);
     else on.add(key);
-    update(
-      {
-        sev:
-          SEVERITIES.map((s) => s.key)
-            .filter((k) => on.has(k))
-            .join(",") || undefined,
-      },
-      true,
-    );
+    const keys = all.map((s) => s.key).filter((k) => on.has(k));
+    update(chipParams({ [param]: keys.join(",") || undefined }), true);
   };
 
   const clear = () => {
@@ -213,7 +216,45 @@ function ThreatsCves() {
             />
           </label>
           <AddedSelect value={filters.added} onChange={(v) => update({ added: v === "any" ? undefined : v }, true)} />
-          <div className="sevchips" role="group" aria-label="Severity">
+          <div className="sortbox">
+            <SelectField
+              label="Sort"
+              value={filters.sort}
+              onChange={(v) => update({ sort: v === "newest" ? undefined : v }, true)}
+              options={SORTS.map((s) => ({ value: s.key, label: s.label }))}
+            />
+            <span className="sort-desc">{sortHint}</span>
+          </div>
+        </div>
+        <div className="frow fgroups">
+          <div className="fgroup" role="group" aria-labelledby="fl-status">
+            <span className="flabel" id="fl-status">
+              Status
+            </span>
+            <button
+              type="button"
+              className="chip-btn"
+              aria-pressed={filters.status.length === 0}
+              onClick={() => update(chipParams({ status: undefined }), true)}
+            >
+              All
+            </button>
+            {STATUSES.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                className="chip-btn"
+                aria-pressed={filters.status.includes(s.key)}
+                onClick={() => toggle("status", STATUSES, filters.status, s.key)}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+          <div className="fgroup" role="group" aria-labelledby="fl-sev">
+            <span className="flabel" id="fl-sev">
+              Severity
+            </span>
             {SEVERITIES.map((s) => (
               <button
                 key={s.key}
@@ -221,55 +262,29 @@ function ThreatsCves() {
                 className="sev-chip"
                 data-sev={s.key}
                 aria-pressed={filters.sev.includes(s.key)}
-                onClick={() => toggleSev(s.key)}
+                onClick={() => toggle("sev", SEVERITIES, filters.sev, s.key)}
               >
                 <i aria-hidden="true" />
                 {s.label}
               </button>
             ))}
           </div>
-          <div className="sortbox">
-            <label>
-              <span className="sr-only">Sort</span>
-              <select
-                value={filters.sort}
-                onChange={(e) => update({ sort: e.target.value === "newest" ? undefined : e.target.value }, true)}
-              >
-                {SORTS.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span className="sort-desc">{sortHint}</span>
-          </div>
         </div>
         <div className="frow">
-          <div className="statuschips" role="group" aria-label="Status">
-            {STATUSES.map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                className="chip-btn"
-                aria-pressed={filters.status === s.key}
-                onClick={() => update({ status: s.key === "all" ? undefined : s.key }, true)}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
           <button
             type="button"
-            className="chip-btn"
+            className="fmore"
             aria-expanded={more}
             aria-controls="more-filters"
             onClick={() => setMore((m) => !m)}
           >
-            All filters
+            More filters
           </button>
           {more && (
-            <span className="morefilters" id="more-filters">
+            <div className="fgroup" id="more-filters" role="group" aria-labelledby="fl-also">
+              <span className="flabel" id="fl-also">
+                Also
+              </span>
               <button
                 type="button"
                 className="chip-btn"
@@ -286,7 +301,7 @@ function ThreatsCves() {
               >
                 No patch
               </button>
-            </span>
+            </div>
           )}
           <button type="button" className="sclear" onClick={clear}>
             Clear filters
@@ -334,7 +349,9 @@ function ThreatsCves() {
                 <th scope="col">Product and issue</th>
                 <th scope="col">Signals</th>
                 <th scope="col">EPSS</th>
-                <th scope="col">{filters.poc || filters.status === "news" ? "Published" : "Added"}</th>
+                <th scope="col">
+                  {filters.poc || (filters.status.length === 1 && filters.status[0] === "news") ? "Published" : "Added"}
+                </th>
               </tr>
             </thead>
             <tbody>
