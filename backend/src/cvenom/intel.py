@@ -76,7 +76,7 @@ def search_indicators(
     *,
     q: str | None,
     type_: str | None,
-    source: str | None,
+    sources: tuple[str, ...] = (),
     page: int,
     page_size: int,
 ) -> dict:
@@ -87,8 +87,8 @@ def search_indicators(
         conds.append(or_(*any_of))
     if type_ is not None:
         conds.append(Indicator.type == type_)
-    if source is not None:
-        conds.append(Indicator.source == source)
+    if sources:
+        conds.append(Indicator.source.in_(sources))
     total = session.scalar(select(func.count()).select_from(Indicator).where(*conds)) or 0
     rows = session.scalars(
         select(Indicator)

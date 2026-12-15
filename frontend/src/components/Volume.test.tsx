@@ -38,11 +38,13 @@ const renderView = (ui: React.ReactElement) =>
   );
 
 describe("niceTicks / xTickIndices / drillHref", () => {
-  test("nice 1/2/5 steps, top tick covers the max", () => {
+  test("nice 1/2/2.5/5 steps, top tick covers the max", () => {
     expect(niceTicks(0)).toEqual([0]);
     expect(niceTicks(7)).toEqual([0, 5, 10]);
     expect(niceTicks(90)).toEqual([0, 50, 100]);
     expect(niceTicks(120)).toEqual([0, 50, 100, 150]);
+    expect(niceTicks(668)).toEqual([0, 250, 500, 750]);
+    expect(niceTicks(8)).toEqual([0, 5, 10]); // no 2.5 steps under 10
     for (const m of [1, 3, 17, 333, 4999]) {
       const t = niceTicks(m);
       expect(t.at(-1)).toBeGreaterThanOrEqual(m);
@@ -50,9 +52,14 @@ describe("niceTicks / xTickIndices / drillHref", () => {
     }
   });
 
-  test("x ticks are evenly spread and include both ends", () => {
+  test("x ticks are equally spaced back from the latest bucket, which is always labelled", () => {
     expect(xTickIndices(3)).toEqual([0, 1, 2]);
-    expect(xTickIndices(30)).toEqual([0, 6, 12, 17, 23, 29]);
+    expect(xTickIndices(30)).toEqual([5, 11, 17, 23, 29]);
+    // a week with room for every day labels every day (the old spread dropped one)
+    expect(xTickIndices(7, 20)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    // a week on a phone: every other day, ending today
+    expect(xTickIndices(7, 5)).toEqual([0, 2, 4, 6]);
+    expect(xTickIndices(1)).toEqual([0]);
     expect(xTickIndices(0)).toEqual([]);
   });
 
@@ -95,6 +102,15 @@ describe("volumeBars", () => {
     expect(many[0].width / (many[1].x - many[0].x)).toBeCloseTo(0.8);
   });
 
+  test("a bar wider than maxWidth is narrowed and centred in its band; the slot keeps the full band", () => {
+    const wide = volumeBars([b(0, 1, 1, 1, 1), b(1, 1, 1, 1, 1)], 1000, 110, 18);
+    const capped = volumeBars([b(0, 1, 1, 1, 1), b(1, 1, 1, 1, 1)], 1000, 110, 18, 20);
+    expect(capped[0].width).toBe(20);
+    expect(capped[0].x + 10).toBeCloseTo(wide[0].x + wide[0].width / 2);
+    expect(capped[0].slotWidth).toBeCloseTo(capped[1].slotX - capped[0].slotX);
+    expect(capped[0].slotX).toBeLessThanOrEqual(capped[0].x);
+  });
+
   test("all-zero buckets give zero heights, no NaN", () => {
     const bars = volumeBars([b(0, 0, 0, 0, 0), b(1, 0, 0, 0, 0)], 1000, 110, 18);
     const nums = bars.flatMap((x) => [x.x, x.width, ...x.segs.flatMap((s) => [s.y, s.height])]);
@@ -108,7 +124,7 @@ describe("VolumeView", () => {
   test("heading, total including unscored, legend, y and x axis", () => {
     renderView(<VolumeView data={mk([b(0, 1, 1, 1, 1, 2), b(1, 1, 1, 1, 1)])} range="14d" />);
     expect(screen.getByRole("heading", { name: "New CVEs per day" })).toBeTruthy();
-    expect(screen.getByText("10 in the last 14 days")).toBeTruthy();
+    expect(document.querySelector(".vol-total")).toHaveTextContent("10 in the last 14 days");
     for (const l of ["Critical", "High", "Medium", "Low", "Not scored yet"])
       expect(screen.getAllByText(l).length).toBeGreaterThan(0);
     expect(screen.getByRole("group", { name: /New CVEs per day, stacked by severity/ })).toBeTruthy();
@@ -125,7 +141,7 @@ describe("VolumeView", () => {
     }));
     renderView(<VolumeView data={mk(hours, { unit: "hour", range: "24h" })} range="24h" />);
     expect(screen.getByRole("heading", { name: "New CVEs per hour" })).toBeTruthy();
-    expect(screen.getByText("3 in the last 24 hours")).toBeTruthy();
+    expect(document.querySelector(".vol-total")).toHaveTextContent("3 in the last 24 hours");
     expect(screen.getByText("06:00", { selector: ".vol-axis span" })).toBeTruthy();
   });
 

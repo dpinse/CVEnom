@@ -104,3 +104,13 @@ def public_or_user(request: Request, user: User | None = Depends(current_user)) 
     if user is None and not request.app.state.settings.public_read:
         raise _unauthorized("unauthorized")
     return user
+
+
+def source_list(raw: str | None) -> tuple[str, ...]:
+    """Comma list of exact source names (at most 50, each at most 64 chars)."""
+    if not raw:
+        return ()
+    names = tuple(dict.fromkeys(n.strip() for n in raw.split(",") if n.strip()))
+    if not names or len(names) > 50 or any(len(n) > 64 for n in names):
+        raise HTTPException(status_code=422, detail={"error": "validation_error"})
+    return names

@@ -103,7 +103,7 @@ describe("LanesView totals, rows and footer", () => {
     // Likely is "published within likely_window_days (30)", independent of the range.
     expect(href("Likely next")).toBe("/threats?status=likely&added=month");
     expect(href("Loud now")).toBe(`/threats?status=news&added=${added}`);
-    expect(href("Fresh criticals")).toBe(`/threats?status=critical&exclude_kev=1&added=${added}`);
+    expect(href("Fresh criticals")).toBe(`/threats?sev=crit&exclude_kev=1&added=${added}`);
   });
   test("loud story-only rows follow the CVE rows, up to the fetch cap", () => {
     const stories = Array.from({ length: 8 }, (_, i) =>
