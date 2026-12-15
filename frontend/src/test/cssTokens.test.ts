@@ -18,7 +18,8 @@ const declared = (text: string) => [...text.matchAll(/(--[a-z0-9-]+)\s*:/gi)].ma
 describe("design tokens", () => {
   test("every var(--x) is defined in tokens.css or declared locally", () => {
     const tokens = new Set(declared(read(join(src, "styles", "tokens.css"))));
-    const local = new Set<string>();
+    // set at runtime by Base UI's Select positioner (src/components/Picker.tsx)
+    const local = new Set<string>(["--anchor-width", "--available-height", "--transform-origin"]);
     for (const f of css) declared(read(f)).forEach((d) => local.add(d));
     // inline custom properties, e.g. style={{ "--swatch": ... }}
     for (const f of tsx) for (const m of read(f).matchAll(/["'](--[a-z0-9-]+)["']\s*:/gi)) local.add(m[1]);

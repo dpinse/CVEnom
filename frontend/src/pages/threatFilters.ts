@@ -2,11 +2,9 @@ import type { CveQuery, SevKey, StatusKey, ThreatsSort, AddedKey } from "../lib/
 import { cleanQ, PAGE_SIZE, parseAdded, parsePage } from "./threatsShared";
 
 export const STATUSES: { key: StatusKey; label: string }[] = [
-  { key: "all", label: "All" },
   { key: "exploited", label: "Exploited" },
   { key: "likely", label: "Likely next" },
   { key: "news", label: "In the news" },
-  { key: "critical", label: "Critical" },
 ];
 export const SEVERITIES: { key: SevKey; label: string }[] = [
   { key: "low", label: "Low" },
@@ -29,7 +27,8 @@ export const SORTS: { key: ThreatsSort; label: string; hint: string }[] = [
 export interface ThreatFilters {
   q?: string;
   added: AddedKey;
-  status: StatusKey;
+  /** Any of these (a union); empty = all. */
+  status: StatusKey[];
   /** Dashboard deep link: hide KEV entries (new critical, not yet exploited). */
   excludeKev: boolean;
   /** Dashboard deep link: KEV deadline within 7 days. */
@@ -67,13 +66,15 @@ export function parseDay(raw: string | null): string | undefined {
 
 /** Pure: reads filters from URL params; every invalid value falls back to its default. */
 export function parseThreatFilters(sp: URLSearchParams): ThreatFilters {
-  const status = sp.get("status");
   const sort = sp.get("sort");
+  const statusParam = new Set((sp.get("status") ?? "").split(","));
   const sevParam = new Set((sp.get("sev") ?? "").split(","));
+  // Old links used status=critical, which is the Critical severity chip.
+  if (statusParam.has("critical")) sevParam.add("crit");
   return {
     q: cleanQ(sp.get("q")),
     added: parseAdded(sp.get("added")),
-    status: STATUSES.some((s) => s.key === status) ? (status as StatusKey) : "all",
+    status: STATUSES.map((s) => s.key).filter((k) => statusParam.has(k)),
     excludeKev: sp.get("exclude_kev") === "1",
     due: sp.get("due") === "7d",
     sev: SEVERITIES.map((s) => s.key).filter((k) => sevParam.has(k)),
@@ -90,7 +91,7 @@ export function toCveQuery(f: ThreatFilters): CveQuery {
   const out: CveQuery = { page: f.page, page_size: PAGE_SIZE };
   if (f.q) out.q = f.q;
   if (f.added !== "any") out.added = f.added;
-  if (f.status !== "all") out.status = f.status;
+  if (f.status.length) out.status = f.status.join(",");
   if (f.excludeKev) out.exclude_kev = true;
   if (f.due) out.due = "7d";
   if (f.sev.length) out.sev = f.sev.join(",");

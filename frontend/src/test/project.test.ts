@@ -186,6 +186,8 @@ const DIST_EXTRA: Allow[] = [
   "http://www.w3.org/1998/Math/MathML",
   "http://www.w3.org/XML/1998/namespace",
   "https://react.dev/errors/",
+  // @base-ui/react: minified error messages point here, like React's (text only, never requested).
+  "https://base-ui.com/production-error",
   // react-router: a dummy base for `new URL(path, base)` parsing (exact literal only, so a
   // "http://localhost:8080/..." fetch would still be flagged), and two dev-warning doc links.
   { literal: "http://localhost" },
