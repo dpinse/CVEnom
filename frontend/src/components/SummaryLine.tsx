@@ -13,7 +13,7 @@ export function summaryHrefs(range: RangeKey) {
   return {
     kev: `/threats?status=exploited&added=${added}`,
     due: "/threats?due=7d",
-    critical: `/threats?status=critical&exclude_kev=1&added=${added}`,
+    critical: `/threats?sev=crit&exclude_kev=1&added=${added}`,
     exploits: `/threats?poc=1&added=${added}`,
   };
 }
@@ -70,6 +70,8 @@ export function SummaryLine({ range }: { range: RangeKey }) {
         <Link to={href.kev}>
           <b className={d && d.new_kev > 0 ? "hot" : undefined}>{n(d?.new_kev)}</b>
           <span>new KEV listings</span>
+          {/* The outlook counts CISA only (lib/outlook); show that share so the headline's number is visible here. */}
+          <em className="ol-of">· {n(d?.new_kev_cisa)} from CISA</em>
         </Link>
         <Link to={href.due}>
           <b>{n(d?.kev_due_soon)}</b>
