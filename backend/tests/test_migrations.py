@@ -585,3 +585,30 @@ def test_migration_0015_drops_only_pre_publication_poc_in_github_dates(scratch_u
                     ("CVE-2026-0003", "PoC-in-GitHub")]
     command.downgrade(cfg, "0014")
     eng.dispose()
+
+
+def test_migration_0017_search_uses_trigram_indexes(scratch_url):
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select
+    from sqlalchemy.dialects import postgresql
+
+    from cvenom.models import Cve
+    from cvenom.readmodels import cve_search_filters
+
+    cfg = _cfg()
+    command.upgrade(cfg, "0017")
+    trgm = {"ix_cve_id_trgm", "ix_cve_summary_trgm", "ix_cve_kev_name_trgm", "ix_cve_affected_trgm"}
+    assert trgm <= _indexes(scratch_url)
+    stmt = select(Cve.cve_id).where(*cve_search_filters(datetime.now(UTC), q="log4j", hidden=frozenset()))
+    sql = str(stmt.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+    eng = create_engine(scratch_url)
+    with eng.connect() as c:
+        c.execute(text("SET enable_seqscan = off"))  # empty table: force the planner to show what it can use
+        plan = "\n".join(r[0] for r in c.execute(text("EXPLAIN " + sql)))
+    eng.dispose()
+    for name in trgm:
+        assert name in plan, plan
+    command.downgrade(cfg, "0016")
+    assert not (trgm & _indexes(scratch_url))
+    command.upgrade(cfg, "head")
