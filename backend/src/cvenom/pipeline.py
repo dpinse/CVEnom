@@ -8,7 +8,7 @@ import math
 from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import and_, delete, exists, func, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -480,16 +480,20 @@ def lane_views(
     kev_cutoff_date = range_start_date(now, rng)
     likely_cutoff = now - timedelta(days=cfg.likely_window_days)
 
+    # Uncorrelated: computed once, not probed per cve row (a correlated EXISTS inside the OR did).
     recent_link = (
         select(StoryCveLink.cve_id)
         .join(Story, Story.id == StoryCveLink.story_id)
         .where(
-            StoryCveLink.cve_id == Cve.cve_id,
             Story.published >= loud_cutoff,
             Story.source.not_in(exclude_sources),
         )
     )
-    candidates = select(Cve).where(
+    # Only the CveView fields: whole rows dragged every candidate's large JSONB columns along.
+    candidates = select(
+        Cve.cve_id, Cve.published, Cve.cvss, Cve.epss_percentile, Cve.kev, Cve.patch_available,
+        Cve.poc_badge, Cve.kev_added, Cve.kev_ransomware,
+    ).where(
         or_(
             and_(Cve.kev.is_(True), Cve.kev_added >= kev_cutoff_date),
             and_(
@@ -502,10 +506,10 @@ def lane_views(
                 Cve.cvss >= cfg.fresh_cvss_floor,
                 Cve.published >= fresh_cutoff,
             ),
-            exists(recent_link),
+            Cve.cve_id.in_(recent_link),
         )
     )
-    rows = session.scalars(candidates).all()
+    rows = session.execute(candidates).all()
 
     counts: dict[str, tuple[int, datetime | None]] = {}
     if rows:
