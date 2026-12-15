@@ -3,7 +3,8 @@
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
-from sqlalchemy import DateTime, Text, and_, case, cast, exists, func, literal, or_, select
+from sqlalchemy import DateTime, Text, and_, case, cast, exists, func, literal, or_, select, union
+from sqlalchemy.orm import aliased
 
 from cvenom.config import get_settings
 from cvenom.models import Cve, CveEvent, GeoEvent, Story, StoryCveLink
@@ -557,14 +558,29 @@ def cve_search_filters(
         conds.append(Cve.published >= added_start(now, added))
     if q:
         pat = f"%{_escape_like(q)}%"
-        conds.append(
-            or_(
-                Cve.cve_id.ilike(pat, escape="\\"),
-                Cve.summary.ilike(pat, escape="\\"),
-                Cve.kev_name.ilike(pat, escape="\\"),
-                cast(Cve.affected, Text).ilike(pat, escape="\\"),
-            )
-        )
+
+        def like(col):
+            return col.ilike(pat, escape="\\")
+
+        # Exploit names (Log4Shell, EternalBlue) live in PoC repo names, Metasploit/Exploit-DB
+        # URLs and news titles, not NVD text. IN over a UNION lets each branch use its trigram index.
+        c = aliased(Cve)  # uncorrelated: the outer query also selects from cve
+        conds.append(Cve.cve_id.in_(union(
+            select(c.cve_id).where(or_(
+                like(c.cve_id), like(c.summary), like(c.kev_name),
+                like(cast(c.affected, Text)), like(cast(c.pocs, Text)),
+            )),
+            select(CveEvent.cve_id).where(CveEvent.kind == "poc_published", like(cast(CveEvent.detail, Text))),
+            select(StoryCveLink.cve_id)
+            .join(Story, Story.id == StoryCveLink.story_id)
+            .where(
+                like(Story.title), *_visible_story(hidden),
+                # A title that names CVE ids is about those: "CVE-X (NemesIIS): FAQ" must not match
+                # the older CVEs the article cites as background. (?![0-9]): CVE-2026-1427 != -14274.
+                or_(Story.title.bool_op("!~*")(r"CVE-[0-9]{4}-[0-9]{4,}"),
+                    Story.title.bool_op("~*")(func.concat(StoryCveLink.cve_id, r"(?![0-9])"))),
+            ),
+        )))
     return conds
 
 
