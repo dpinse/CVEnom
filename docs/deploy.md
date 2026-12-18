@@ -440,7 +440,8 @@ CI scans the lock files and both built images with Trivy on every push (see belo
 - backend `pytest` (Postgres 16 and Redis 7 service containers), frontend lint, typecheck and Vitest,
   and the full Playwright e2e suite in Chromium and Firefox;
 - a Trivy repo scan (dependencies, secrets, Dockerfile misconfigurations);
-- both images built and scanned with Trivy. Any fixable HIGH or CRITICAL finding fails the run.
+- both images built and scanned with Trivy. Any fixable HIGH or CRITICAL finding shows as a warning on the run; it does not fail it.
+  Findings are also uploaded to the repository's Security tab (Code scanning), except on fork PRs.
 
 Nothing is published unless every one of those passes. Then:
 
