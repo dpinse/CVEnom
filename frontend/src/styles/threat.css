@@ -327,11 +327,12 @@
 }
 @media (max-width: 480px) {
   .threat .tl li {
-    grid-template-columns: 64px 14px minmax(0, 1fr);
+    /* 72px: a full YYYY-MM-DD in the mono face */
+    grid-template-columns: 72px 14px minmax(0, 1fr);
     column-gap: 10px;
   }
   .threat .tl li::before {
-    left: calc(64px + 10px + 6px);
+    left: calc(72px + 10px + 6px);
   }
 }
 
@@ -533,9 +534,6 @@
 @media (max-width: 560px) {
   .threat h1 {
     font-size: 22px;
-  }
-  .threat .tl li {
-    grid-template-columns: 84px minmax(0, 1fr);
   }
   .threat .tl .off {
     display: none;
