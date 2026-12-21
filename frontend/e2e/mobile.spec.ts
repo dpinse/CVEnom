@@ -1,0 +1,127 @@
+import type { Page, Route } from "@playwright/test";
+import { CVE_ID, expect, test } from "./harness";
+
+/**
+ * Phone width (iPhone 15 portrait): no page may scroll sideways or put anything past the screen edge.
+ * Guards the regressions fixed for the PWA: admin tables stretching the page, and the account menu
+ * opening off the left edge once the command bar wraps. Wide tables scroll inside their own wrapper.
+ */
+test.use({ viewport: { width: 393, height: 852 } });
+
+const json = (route: Route, body: unknown) =>
+  route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+const user = (id: number, email: string, role = "member") => ({
+  id,
+  email,
+  role,
+  is_active: true,
+  created_at: "2026-10-01T00:00:00Z",
+  active_sessions: 2,
+  mfa_enabled: true,
+});
+
+/** Signed in as an admin with long addresses, so every table and the account menu have something to overflow with. */
+async function signedInAdmin(page: Page) {
+  await page.route("**/api/auth/refresh", (r) => json(r, { access_token: "t", token_type: "bearer", expires_in: 900 }));
+  await page.route("**/api/auth/me", (r) =>
+    json(r, { id: 1, email: "a.very.long.admin.address@subsidiary.example.com", role: "admin" }),
+  );
+  await page.route("**/api/auth/users", (r) =>
+    json(r, [user(1, "admin@example.test", "admin"), user(2, "a.very.long.analyst.name@subsidiary.example.com")]),
+  );
+  await page.route("**/api/auth/invites", (r) =>
+    json(r, [
+      {
+        id: 1,
+        email: "new.hire@example.com",
+        role: "member",
+        purpose: "invite",
+        expires_at: "2027-01-01T00:00:00Z",
+        created_at: "2026-11-05T00:00:00Z",
+        created_by: 1,
+      },
+    ]),
+  );
+  await page.route("**/api/auth/sessions", (r) =>
+    json(r, [
+      {
+        id: "s1",
+        user_agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
+        ip: "2001:db8:1234:5678:9abc:def0:1234:5678",
+        created_at: "2026-11-01T00:00:00Z",
+        last_used_at: "2026-12-21T00:00:00Z",
+        current: true,
+      },
+    ]),
+  );
+  await page.route("**/api/alerts/rules", (r) => json(r, []));
+  await page.route("**/api/alerts/deliveries*", (r) =>
+    json(r, {
+      items: [
+        {
+          id: 1,
+          rule_id: 1,
+          recipient_id: 10,
+          channel: "email",
+          cve_id: "CVE-2026-11111",
+          status: "failed",
+          attempts: 3,
+          last_error: "SMTP 550 mailbox unavailable for recipient",
+          created_at: "2026-11-05T00:00:00Z",
+          sent_at: null,
+          next_attempt_at: null,
+        },
+      ],
+      page: 1,
+      page_size: 50,
+      total: 1,
+    }),
+  );
+}
+
+/** Everything visible lies inside the viewport, and the page itself cannot scroll sideways. */
+async function expectFitsWidth(page: Page) {
+  const r = await page.evaluate(() => {
+    const w = document.documentElement.clientWidth;
+    const outside = Array.from(document.querySelectorAll("body *"))
+      .filter((e) => {
+        const b = e.getBoundingClientRect();
+        // scrolling containers and the map clip their own contents; sr-only is clipped by design
+        if (b.width === 0 || e.closest(".stable-wrap, .tbl-wrap, .htabs, .maplibregl-map, .sr-only")) return false;
+        return b.right > w + 1 || b.left < -1;
+      })
+      .map((e) => `${e.tagName.toLowerCase()}.${e.getAttribute("class") ?? ""}`);
+    return { scroll: document.documentElement.scrollWidth, w, outside: outside.slice(0, 5) };
+  });
+  expect(r.outside).toEqual([]);
+  expect(r.scroll).toBe(r.w);
+}
+
+const PAGES: [string, string, string][] = [
+  ["dashboard", "/", "Exploited now"],
+  ["threats", "/threats", "Threats"],
+  ["threat page", `/threats/${CVE_ID}`, "Timeline"],
+  ["users", "/admin/users", "Users"],
+  ["invites", "/admin/invites", "Invites"],
+  ["alert rules", "/admin/alerts", "Alert rules"],
+  ["sessions", "/account/sessions", "Sessions"],
+];
+
+for (const [name, path, heading] of PAGES) {
+  test(`phone width: ${name} fits the screen`, async ({ page }) => {
+    await signedInAdmin(page);
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expectFitsWidth(page);
+  });
+}
+
+test("phone width: the account menu opens on screen", async ({ page }) => {
+  await signedInAdmin(page);
+  // the dashboard: its range control wraps the account button to the left edge of a second row
+  await page.goto("/");
+  await page.getByRole("button", { name: /a\.very\.long\.admin/ }).click();
+  await expect(page.getByRole("navigation", { name: "Account" })).toBeVisible();
+  await expectFitsWidth(page);
+});
