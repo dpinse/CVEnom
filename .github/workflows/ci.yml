@@ -164,7 +164,7 @@ jobs:
             --severity "$TRIVY_SEVERITY" --ignore-unfixed --exit-code 3 --no-progress \
             --format json --output trivy-repo.json . || rc=$?
           if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; then exit "$rc"; fi
-          trivy convert --format table trivy-repo.json
+          trivy convert --scanners vuln,secret,misconfig --format table trivy-repo.json
           trivy convert --format sarif --output trivy-repo.sarif trivy-repo.json
           if [ "$rc" -eq 3 ]; then echo "::warning title=Trivy::fixable $TRIVY_SEVERITY findings in the repo scan"; fi
       # Fork PRs get a read-only token, so they cannot write to the Security tab.
@@ -253,7 +253,7 @@ jobs:
             trivy image --scanners vuln,secret --severity "$TRIVY_SEVERITY" --ignore-unfixed \
               --exit-code 3 --no-progress --format json --output "trivy-$arch.json" "$SCAN_TAG-$arch" || rc=$?
             if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; then exit "$rc"; fi
-            trivy convert --format table "trivy-$arch.json"
+            trivy convert --scanners vuln,secret --format table "trivy-$arch.json"
             trivy convert --format sarif --output "trivy-$arch.sarif" "trivy-$arch.json"
             if [ "$rc" -eq 3 ]; then echo "::warning title=Trivy::fixable $TRIVY_SEVERITY findings in $SCAN_TAG-$arch"; fi
           done
