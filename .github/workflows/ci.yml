@@ -1,7 +1,7 @@
 # CI/CD for CVEnom.
 #
 #   every PR          backend tests, frontend lint+typecheck+unit, Playwright e2e (chromium
-#                     headless, firefox headed under Xvfb),
+#                     headless, firefox headed under Xvfb, webkit headless),
 #                     Trivy repo scan, both images built and Trivy-scanned (nothing is pushed)
 #   push to main      the above, then the images go to GHCR as :edge and :sha-<short>
 #   push tag v*       the above, then the images go to GHCR as :<version>, :<major>.<minor> and
@@ -116,6 +116,9 @@ jobs:
             run: npm run e2e -- --project=chromium
           - browser: firefox
             run: xvfb-run -a -s "-screen 0 1280x1024x24" npm run e2e -- --project=firefox --headed
+          # Safari's engine, which every iPhone browser uses. csp.spec.ts skips itself here (see there).
+          - browser: webkit
+            run: npm run e2e -- --project=webkit
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:

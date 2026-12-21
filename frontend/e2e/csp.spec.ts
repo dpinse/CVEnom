@@ -19,6 +19,12 @@ import { cspFor } from "./nginxHeaders.ts";
  * Any CSP violation (inline script/style, blob: worker, off-origin request, ws/wss) fails the test.
  */
 test.use({ baseURL: "http://127.0.0.1:4174" });
+// WebKit applies upgrade-insecure-requests to loopback too (Chromium and Firefox exempt it), so over
+// this plain-http server every subresource is retried as https and fails. Production is https.
+test.skip(
+  ({ browserName }) => browserName === "webkit",
+  "upgrade-insecure-requests breaks plain-http loopback in WebKit",
+);
 
 const CONF = readFileSync(join(import.meta.dirname, "../nginx.conf"), "utf8");
 /** The SPA policy and the /api/ policy, both read from nginx.conf's `map $uri $csp`. */
