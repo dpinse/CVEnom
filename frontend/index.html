@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" type="image/svg+xml" href="/src/assets/favicon.svg" />
+    <!-- Installable as an app (Add to Home Screen). manifest.json, not .webmanifest: the nginx image has no MIME type for that extension and sends nosniff. -->
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="CVEnom" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141e29" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
     <title>CVEnom</title>
   </head>
   <body>
