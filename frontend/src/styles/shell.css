@@ -261,8 +261,21 @@ header.command {
 }
 
 @media (max-width: 640px) {
+  /* The bar wraps to three rows on a phone: pinned, it would hold a fifth of the screen.
+     relative (not sticky) so the account menu below can anchor to the bar. */
   header.command {
+    position: relative;
     gap: 12px;
+  }
+  /* Wrapped, the account button can sit at the left edge, where a right-aligned panel would
+     open off-screen: drop the panel from the bar instead, full width inside the gutters. */
+  .usermenu {
+    position: static;
+  }
+  .menu-panel {
+    top: 100%;
+    left: var(--gutter);
+    right: var(--gutter);
   }
   .cnav {
     gap: 10px;
