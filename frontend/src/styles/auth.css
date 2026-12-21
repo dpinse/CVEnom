@@ -79,7 +79,7 @@
   background: var(--panel-2);
 }
 .sessions td {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .stable.sessions th:nth-child(n) {
   width: auto;

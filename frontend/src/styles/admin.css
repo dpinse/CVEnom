@@ -169,7 +169,7 @@
   width: auto;
 }
 .admin-table td {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .secret-panel {
   background: var(--panel);
