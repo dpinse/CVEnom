@@ -239,6 +239,43 @@
 .search .tbl-wrap[aria-busy="true"] {
   opacity: 0.7;
 }
+/* Plain data tables (users, invites, sessions, alert deliveries). On a phone the table keeps a
+   readable width and the wrapper scrolls, rather than squeezing columns to a letter wide. */
+.stable-wrap {
+  /* relative: the sr-only "Actions" header is absolute, and would otherwise escape the scroller and widen the page */
+  position: relative;
+  overflow-x: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.stable-wrap[aria-busy="true"] {
+  opacity: 0.7;
+}
+.stable {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.stable th {
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.stable td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.stable td button {
+  white-space: nowrap;
+}
+
 .ttable {
   width: 100%;
   min-width: 720px;
