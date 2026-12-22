@@ -84,7 +84,7 @@ class CveEvent(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     source: Mapped[str] = mapped_column(String(64))
     detail: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.clock_timestamp())
 
     __table_args__ = (
         UniqueConstraint("cve_id", "kind", "source", name="uq_cve_event_cve_kind_source"),
@@ -105,7 +105,7 @@ class Story(Base):
     # Source context (e.g. ransomware.live victim detail); outlives the geo_event retention.
     details: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
+        DateTime(timezone=True), server_default=func.clock_timestamp()
     )
 
     __table_args__ = (
@@ -247,6 +247,8 @@ class User(Base):
     brief_hour: Mapped[int | None] = mapped_column(SmallInteger)
     brief_tz: Mapped[str] = mapped_column(String(64), default="UTC", server_default="UTC")
     brief_emailed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Email when a CVE of a followed vendor becomes known as exploited.
+    vendor_alerts: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
     __table_args__ = (
         CheckConstraint("role in ('admin','member')", name="ck_app_user_role"),
@@ -276,6 +278,17 @@ class WatchItem(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "vendor", "product", name="uq_watch_item_user_vendor_product"),
     )
+
+
+class WatchAlert(Base):
+    """An exploited CVE to email a user about, once (migration 0021). ``sent_at`` NULL = waiting."""
+
+    __tablename__ = "watch_alert"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True)
+    cve_id: Mapped[str] = mapped_column(String(32), primary_key=True)  # reference only: no FK
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Invite(Base):

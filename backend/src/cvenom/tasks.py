@@ -29,8 +29,9 @@ from cvenom import live, secretbox
 from cvenom.alerts.brief import send_due
 from cvenom.alerts.dispatch import dispatch_once
 from cvenom.alerts.sinks import build_sinks
+from cvenom.alerts.vendors import send_alerts
 from cvenom.models import (
-    AlertDelivery, AlertEvent, CollectorRun, Cve, Invite, SigningKey, UserSession,
+    AlertDelivery, AlertEvent, CollectorRun, Cve, Invite, SigningKey, UserSession, WatchAlert,
 )
 from cvenom.geoip import ASN_FILE, COUNTRY_FILE, refresh_geoip
 from cvenom.pipeline import ingest, persist_events, purge_old_geo_events, purge_old_indicators
@@ -315,6 +316,8 @@ INVITE_USED_RETENTION = timedelta(days=30)
 SIGNING_KEY_EXTRA_RETENTION = timedelta(days=1)  # beyond the verification grace window
 BRIEF_EMAIL_LOCK = "brief-email"
 BRIEF_EMAIL_EVERY = 600
+VENDOR_ALERTS_LOCK = "vendor-alerts"
+VENDOR_ALERTS_EVERY = 300
 ALERT_EVENT_RETENTION = timedelta(days=30)
 ALERT_DELIVERY_RETENTION = timedelta(days=90)
 
@@ -349,6 +352,18 @@ def brief_email_job(*, lock: CollectorLock | None = None, session_factory=sessio
         _release(lock, BRIEF_EMAIL_LOCK)
 
 
+def vendor_alerts_job(*, lock: CollectorLock | None = None, session_factory=session_scope,
+                      now: datetime | None = None) -> dict:
+    lock = lock if lock is not None else RedisLock()
+    if not lock.acquire(VENDOR_ALERTS_LOCK, VENDOR_ALERTS_EVERY):
+        log.info("vendor alerts already running; skipping")
+        return {"skipped": True}
+    try:
+        return {"ok": True, **send_alerts(session_factory, now or datetime.now(timezone.utc))}
+    finally:
+        _release(lock, VENDOR_ALERTS_LOCK)
+
+
 def _purge_rows(session, now: datetime) -> dict:
     counts: dict[str, int] = {}
     cutoff = now - SESSION_RETENTION
@@ -367,6 +382,9 @@ def _purge_rows(session, now: datetime) -> dict:
     counts["alert_deliveries"] = session.execute(delete(AlertDelivery).where(
         AlertDelivery.status.in_(("sent", "failed")),
         AlertDelivery.created_at < now - ALERT_DELIVERY_RETENTION)).rowcount
+    # Same window: until then the row is what stops a second email about the same CVE.
+    counts["watch_alerts"] = session.execute(delete(WatchAlert).where(
+        WatchAlert.created_at < now - ALERT_DELIVERY_RETENTION)).rowcount
     # alert_delivery.event_id cascades on delete, so an event is purged only once
     # NO delivery references it (stricter than "no pending delivery"): deleting it
     # earlier would also drop sent/failed history still inside its 90 d window.
@@ -403,6 +421,11 @@ def brief_email_task() -> dict:
     return brief_email_job()
 
 
+@celery_app.task(name="cvenom.tasks.vendor_alerts_task")
+def vendor_alerts_task() -> dict:
+    return vendor_alerts_job()
+
+
 @celery_app.task(name="cvenom.tasks.purge_sessions_task")
 def purge_sessions_task() -> dict:
     return purge_sessions_job()
@@ -427,6 +450,8 @@ beat_schedule["alerts-dispatch"] = {"task": alerts_dispatch_task.name, "schedule
                                     "options": {"expires": 55}}
 beat_schedule["brief-email"] = {"task": brief_email_task.name, "schedule": BRIEF_EMAIL_EVERY,
                                 "options": {"expires": BRIEF_EMAIL_EVERY}}
+beat_schedule["vendor-alerts"] = {"task": vendor_alerts_task.name, "schedule": VENDOR_ALERTS_EVERY,
+                                  "options": {"expires": VENDOR_ALERTS_EVERY}}
 beat_schedule["maintenance-purge-sessions"] = {"task": purge_sessions_task.name, "schedule": crontab(minute=41, hour=3),
                                                "options": {"expires": 24 * 3600}}
 celery_app.conf.beat_schedule = beat_schedule

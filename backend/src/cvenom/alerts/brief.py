@@ -37,10 +37,21 @@ def is_due(user: User, now: datetime) -> bool:
     return user.brief_emailed_at is None or user.brief_emailed_at.astimezone(tz).date() < local.date()
 
 
-def _line(text: str | None) -> str:
+def one_line(text: str | None) -> str:
     """Stored text is HTML-escaped and may hold line breaks that would fake a section."""
     line = " ".join(html.unescape(text or "").split())
     return line if len(line) <= LINE_MAX else line[: LINE_MAX - 1].rstrip() + "…"
+
+
+def cve_lines(c: Cve, why: str, app_url: str | None) -> list[str]:
+    score = f"CVSS {c.cvss}" if c.cvss is not None else ""
+    lines = [
+        " - ".join(x for x in (c.cve_id, one_line(product_label(c)), score) if x),
+        why and f"  {why}",
+        c.summary and f"  {one_line(c.summary)}",
+        app_url and f"  {app_url}/threats/{c.cve_id}",
+    ]
+    return [*(x for x in lines if x), ""]
 
 
 def _reason(r: dict, c: Cve) -> str:
@@ -69,26 +80,16 @@ def render(data: dict, app_url: str | None) -> tuple[str, str] | None:
         shown = len(s["rows"])
         out += [f"{title} ({shown} of {s['total']})" if s["total"] > shown else f"{title} ({shown})", ""]
         for c in s["rows"]:
-            product = _line(product_label(c))
-            out.append(" - ".join(x for x in (c.cve_id, product, f"CVSS {c.cvss}" if c.cvss is not None else "") if x))
             # one clause per kind: two KEV catalogues are one change
             why: dict[str, str] = {}
             for r in data["reasons"][c.cve_id]:
                 why.setdefault(r["kind"], _reason(r, c))
-            if name == "due":
-                out.append(f"  Patch by {c.kev_due:%a %d %b}")
-            elif why:
-                text = ", ".join(why.values())
-                out.append(f"  {text[0].upper()}{text[1:]}")
-            if c.summary:
-                out.append(f"  {_line(c.summary)}")
-            if app_url:
-                out.append(f"  {app_url}/threats/{c.cve_id}")
-            out.append("")
+            text = f"patch by {c.kev_due:%a %d %b}" if name == "due" else ", ".join(why.values())
+            out += cve_lines(c, text[:1].upper() + text[1:], app_url)
     if data["stories"]:
         out += ["IN THE NEWS", ""]
         for s in data["stories"]:
-            out += [f"{_line(s['title'])} ({_line(s['source'])})", f"  {s['url']}", ""]
+            out += [f"{one_line(s['title'])} ({one_line(s['source'])})", f"  {s['url']}", ""]
     out += ["--", "You asked CVEnom for this email. Change the time or turn it off on the Brief page"
             + (f": {app_url}/brief" if app_url else ".")]
     if mine:

@@ -29,6 +29,7 @@ import type {
   StoryListOut,
   StoryQuery,
   SummaryOut,
+  VendorAlerts,
   VendorOption,
   VolumeOut,
   WatchItem,
@@ -52,6 +53,7 @@ export const qk = {
   actor: (id: string) => ["actor", id] as const,
   brief: () => ["brief"] as const,
   briefEmail: () => ["brief-email"] as const,
+  vendorAlerts: () => ["vendor-alerts"] as const,
   watchlist: () => ["watchlist"] as const,
   vendors: (q: string) => ["vendors", q] as const,
   health: () => ["health"] as const,
@@ -345,6 +347,13 @@ export function useBriefEmail(enabled: boolean) {
     queryKey: qk.briefEmail(),
     queryFn: ({ signal }) => api<BriefEmail>("/brief/email", { signal }),
     enabled,
+  });
+}
+
+export function useVendorAlerts() {
+  return useRead({
+    queryKey: qk.vendorAlerts(),
+    queryFn: ({ signal }) => api<VendorAlerts>("/watchlist/alerts", { signal }),
   });
 }
 

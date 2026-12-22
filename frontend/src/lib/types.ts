@@ -358,6 +358,12 @@ export interface BriefEmail {
   available: boolean;
 }
 
+/** GET/PUT /watchlist/alerts. `available`: the server can send mail at all. */
+export interface VendorAlerts {
+  enabled: boolean;
+  available: boolean;
+}
+
 export interface CveQuery {
   /** only CVEs of the signed-in user's followed vendors */
   mine?: boolean;

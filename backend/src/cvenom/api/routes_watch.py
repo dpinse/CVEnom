@@ -20,7 +20,7 @@ from cvenom.watch import build_brief, watch_counts, watch_items
 from .deps import RESTRICTED_SOURCES, SessionDep, current_user, public_or_user, require_user, restricted_sources
 from .ratelimit import rate_limit
 from .routes_read import _item, _loud_since, _recent_counts, _utf8_query
-from .schemas_api import BriefEmailOut, BriefOut, VendorOut, WatchItemOut
+from .schemas_api import BriefEmailOut, BriefOut, VendorAlertsOut, VendorOut, WatchItemOut
 
 MAX_WATCH_ITEMS = 50
 VENDOR_RESULTS = 20
@@ -43,6 +43,11 @@ class BriefEmailIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     hour: int | None = Field(ge=0, le=23)
     tz: str = Field(max_length=64)
+
+
+class VendorAlertsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
 
 
 class SeenIn(BaseModel):
@@ -151,11 +156,25 @@ def brief(session: Session = SessionDep, user: User | None = Depends(current_use
     }
 
 
+def _can_email(settings) -> bool:
+    return bool(settings.smtp_host and settings.smtp_from_addr)
+
+
+@router.get("/watchlist/alerts", response_model=VendorAlertsOut)
+def get_vendor_alerts(request: Request, user: User = Depends(require_user)) -> dict:
+    return {"enabled": user.vendor_alerts, "available": _can_email(request.app.state.settings)}
+
+
+@router.put("/watchlist/alerts", response_model=VendorAlertsOut)
+def set_vendor_alerts(
+    body: VendorAlertsIn, request: Request, session: Session = SessionDep, user: User = Depends(require_user)
+) -> dict:
+    user.vendor_alerts = body.enabled
+    return {"enabled": user.vendor_alerts, "available": _can_email(request.app.state.settings)}
+
+
 def _email_json(user: User, settings) -> dict:
-    return {
-        "hour": user.brief_hour, "tz": user.brief_tz,
-        "available": bool(settings.smtp_host and settings.smtp_from_addr),
-    }
+    return {"hour": user.brief_hour, "tz": user.brief_tz, "available": _can_email(settings)}
 
 
 @router.get("/brief/email", response_model=BriefEmailOut)

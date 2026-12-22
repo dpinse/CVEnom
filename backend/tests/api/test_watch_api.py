@@ -3,11 +3,12 @@
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import func, select
 from test_read_api import NOW, bearer, client, cve, get, make_app, mk_user, secrets_key, story  # noqa: F401
 
 from cvenom.api import routes_watch
 from cvenom.auth.passwords import hash_password
-from cvenom.models import CveEvent, User, WatchItem
+from cvenom.models import CveEvent, Story, User, WatchItem
 
 
 def ms(db, n, **kw):
@@ -142,3 +143,37 @@ async def test_brief_email_settings(db_session, me):
     for bad in ({"hour": 24, "tz": "UTC"}, {"hour": 7, "tz": "../etc/passwd"}, {"hour": 7}):
         assert (await me.put("/api/brief/email", json=bad)).status_code == 422
     assert (await me.put("/api/brief/email", json={"hour": None, "tz": "UTC"})).json()["hour"] is None
+
+
+async def test_vendor_alert_setting(db_session, me):
+    assert (await get(db_session, "/api/watchlist/alerts")).status_code == 401
+    assert (await me.get("/api/watchlist/alerts")).json() == {"enabled": False, "available": False}
+    assert (await me.put("/api/watchlist/alerts", json={"enabled": True})).json()["enabled"] is True
+    assert me.user.vendor_alerts is True
+    assert (await me.put("/api/watchlist/alerts", json={})).status_code == 422
+
+
+def test_events_and_stories_are_stamped_when_written(db_session):
+    """Not when the collector's transaction began: a brief read during its download would hide them."""
+    began = db_session.scalar(select(func.now()))
+    c = ms(db_session, 1)
+    e = CveEvent(cve_id=c.cve_id, kind="kev_added", source="CISA KEV", occurred_at=NOW)
+    db_session.add(e)
+    s = Story(url="https://x.test/1", content_hash="h", source="S", title="t", published=NOW)
+    db_session.add(s)
+    db_session.flush()
+    assert e.created_at > began and s.created_at > began
+
+
+async def test_an_article_fetched_after_the_brief_was_read_is_still_news(db_session, me):
+    me.user.brief_seen_at = NOW - timedelta(hours=1)
+    db_session.add_all(
+        Story(url=f"https://x.test/{n}", content_hash=str(n), source="S", title=f"t{n}", published=published, created_at=got)
+        for n, published, got in (
+            (1, NOW - timedelta(hours=2), NOW),
+            (2, NOW - timedelta(days=9), NOW),  # a new feed's archive
+            (3, NOW - timedelta(hours=2), NOW - timedelta(hours=2)),  # already in the brief that was read
+        )
+    )
+    db_session.flush()
+    assert [s["title"] for s in (await me.get("/api/brief")).json()["stories"]] == ["t1"]
