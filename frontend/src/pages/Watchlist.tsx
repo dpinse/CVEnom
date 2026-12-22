@@ -3,9 +3,9 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { commonError } from "../components/formParts";
 import { ApiError, api } from "../lib/api";
-import { useVendors, useWatchlist } from "../lib/queries";
+import { qk, useVendorAlerts, useVendors, useWatchlist } from "../lib/queries";
 import { Text, decodeEntities } from "../lib/text";
-import type { VendorOption, WatchItem } from "../lib/types";
+import type { VendorAlerts, VendorOption, WatchItem } from "../lib/types";
 import { useDebouncedQ } from "./threatsShared";
 
 const MAX_NAME = 128;
@@ -31,6 +31,35 @@ function followError(e: unknown): string {
   if (code === "already_following") return "You already follow that.";
   if (code === "watchlist_full") return "Your watchlist is full. Unfollow something first.";
   return commonError(e);
+}
+
+/** Opt-in email, to the account's own address. */
+function AlertToggle() {
+  const qc = useQueryClient();
+  const { data } = useVendorAlerts();
+  const save = useMutation({
+    mutationFn: (enabled: boolean) => api<VendorAlerts>("/watchlist/alerts", { method: "PUT", body: { enabled } }),
+    onSuccess: (d) => qc.setQueryData(qk.vendorAlerts(), d),
+  });
+  // Still offered while on, so it can be turned off after the server lost its mail settings.
+  if (!data || (!data.available && !data.enabled)) return null;
+  return (
+    <div>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={save.isPending ? save.variables : data.enabled}
+          disabled={save.isPending}
+          onChange={(e) => save.mutate(e.target.checked)}
+        />
+        Email me as soon as one of these is known to be exploited
+      </label>
+      {data.enabled && !data.available && <p className="tsub">This server can&apos;t send email right now.</p>}
+      <div className="form-errors" aria-live="assertive">
+        {save.isError && commonError(save.error)}
+      </div>
+    </div>
+  );
 }
 
 export default function Watchlist() {
@@ -138,6 +167,7 @@ export default function Watchlist() {
       <h2 ref={headRef} tabIndex={-1}>
         Following
       </h2>
+      <AlertToggle />
       {list.isPending && <p role="status">Loading your watchlist…</p>}
       {list.isError && <p className="sempty">Could not load your watchlist.</p>}
       {list.data?.length === 0 && <p className="sempty">You are not following any vendors yet.</p>}

@@ -11,6 +11,7 @@ afterEach(cleanup);
 let rows: WatchItem[] = [];
 let posted: unknown[] = [];
 let followStatus = 201;
+let alerts = { enabled: false, available: true };
 const ms: WatchItem = {
   id: 4,
   vendor: "microsoft",
@@ -23,10 +24,16 @@ const ms: WatchItem = {
 };
 beforeEach(() => {
   rows = [];
+  alerts = { enabled: false, available: true };
   posted = [];
   followStatus = 201;
   signIn(member);
   server.use(
+    http.get("http://localhost/api/watchlist/alerts", () => HttpResponse.json(alerts)),
+    http.put("http://localhost/api/watchlist/alerts", async ({ request }) => {
+      alerts = { ...alerts, ...((await request.json()) as { enabled: boolean }) };
+      return HttpResponse.json(alerts);
+    }),
     http.get("http://localhost/api/watchlist", () => HttpResponse.json(rows)),
     http.get("http://localhost/api/vendors", ({ request }) => {
       const q = new URL(request.url).searchParams.get("q") ?? "";
@@ -69,6 +76,25 @@ describe("Watchlist", () => {
     fireEvent.click(screen.getByRole("button", { name: "Unfollow Microsoft, windows server" }));
     expect(await screen.findByText("You are not following any vendors yet.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Following" })).toHaveFocus();
+  });
+
+  test("exploited alerts: opt in and out; not offered when the server has no mail", async () => {
+    renderAt(<Watchlist />, "/watchlist");
+    const box = await screen.findByRole("checkbox", { name: /Email me as soon as/ });
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    await waitFor(() => expect(alerts.enabled).toBe(true));
+    await waitFor(() => expect(box).toBeEnabled());
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    await waitFor(() => expect(alerts.enabled).toBe(false));
+    cleanup();
+
+    alerts = { enabled: false, available: false };
+    renderAt(<Watchlist />, "/watchlist");
+    await screen.findByText("You are not following any vendors yet.");
+    await screen.findByRole("button", { name: /Follow Cisco/ });
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   test("a product nothing matches is explained", async () => {

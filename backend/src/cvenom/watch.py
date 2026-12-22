@@ -101,8 +101,10 @@ def _reasons(session, ids: list[str], since: datetime) -> dict[str, list[dict]]:
 
 def _stories(session, since: datetime, exclude: frozenset[str]) -> list[dict]:
     """Newest story per CVE set, most covered first: ten articles on one flaw are one line."""
+    # By when we fetched it, as with events; a newly added feed's old articles are still not news.
     rows = session.scalars(
-        select(Story).where(Story.published > since, Story.source.not_in(exclude))
+        select(Story).where(
+            Story.created_at > since, Story.published > since - FIRST_BRIEF, Story.source.not_in(exclude))
         .order_by(Story.published.desc(), Story.id.desc()).limit(_STORY_SCAN)
     ).all()
     stories = _story_dicts(session, rows)

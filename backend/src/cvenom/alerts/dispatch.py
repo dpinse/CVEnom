@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from cvenom import secretbox
+from cvenom.alerts.vendors import queue_alerts
 from cvenom.alerts.sinks import Sink, SinkError, SinkNotConfigured
 from cvenom.models import (
     AlertDelivery, AlertEvent, AlertRecipient, AlertRule, Cve,
@@ -73,6 +74,7 @@ def _evaluate_batch(session, now: datetime, counts: dict) -> int:
             select(AlertRecipient).where(AlertRecipient.rule_id.in_(list(recipients))).order_by(AlertRecipient.id)
         ):
             recipients[rec.rule_id].append(rec)
+    exploited: list[str] = []
     for ev in events:
         counts["events"] += 1
         ev.processed_at = now
@@ -82,6 +84,7 @@ def _evaluate_batch(session, now: datetime, counts: dict) -> int:
         if cve is None:
             log.warning("alert event %s references missing CVE; marked processed", ev.id)
             continue
+        exploited.append(ev.cve_id)
         rows = [
             {"event_id": ev.id, "rule_id": rule.id, "recipient_id": rec.id, "cve_id": ev.cve_id}
             for rule in rules if _matches(rule, cve)
@@ -94,6 +97,7 @@ def _evaluate_batch(session, now: datetime, counts: dict) -> int:
                 .returning(AlertDelivery.id)
             ).all()
             counts["deliveries_created"] += len(inserted)
+    queue_alerts(session, exploited, now)
     session.flush()
     return len(events)
 

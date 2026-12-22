@@ -58,6 +58,7 @@ async function signedInAdmin(page: Page) {
   await page.route("**/api/brief/email", (r) =>
     json(r, { hour: 7, tz: "America/Argentina/Buenos_Aires", available: true }),
   );
+  await page.route("**/api/watchlist/alerts", (r) => json(r, { enabled: true, available: true }));
   await page.route("**/api/watchlist", (r) =>
     json(r, [
       {

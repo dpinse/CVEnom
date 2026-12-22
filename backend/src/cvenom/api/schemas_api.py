@@ -369,3 +369,8 @@ class BriefEmailOut(BaseModel):
     hour: int | None
     tz: str
     available: bool  # the server has SMTP set up
+
+
+class VendorAlertsOut(BaseModel):
+    enabled: bool
+    available: bool  # the server has SMTP set up

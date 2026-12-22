@@ -38,7 +38,7 @@ def test_beat_schedule_has_entry_per_collector_and_maintenance():
     assert purge["task"] == purge_geo_task.name
     assert isinstance(purge["schedule"], crontab)
     assert purge["schedule"] == crontab(minute=23)
-    assert set(beat_schedule) == collect | {"brief-email", "maintenance-geoip", "maintenance-purge-geo",
+    assert set(beat_schedule) == collect | {"brief-email", "vendor-alerts", "maintenance-geoip", "maintenance-purge-geo",
                                             "alerts-dispatch", "maintenance-purge-sessions"}
 
 
@@ -862,7 +862,7 @@ def test_purge_sessions_job_deletes_old_expired_and_revoked(db_session, factory)
     lock = FakeLock()
     out = tasks.purge_sessions_job(lock=lock, session_factory=factory, now=now)
     assert out == {"ok": True, "sessions": 2, "invites": 0, "signing_keys": 0,
-                   "alert_deliveries": 0, "alert_events": 0}
+                   "alert_deliveries": 0, "watch_alerts": 0, "alert_events": 0}
     db_session.expire_all()
     assert {s.refresh_hash[0] for s in db_session.scalars(select(UserSession))} == {"c", "d", "e"}
     assert db_session.scalars(select(UserSessionUsedRefresh)).all() == []
