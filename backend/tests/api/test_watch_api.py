@@ -132,3 +132,13 @@ async def test_brief_lists_a_much_covered_flaw_once(db_session):
     story(db_session, 9, published=NOW - timedelta(minutes=5), title="other")
     got = [(s["title"], s["coverage"]) for s in (await get(db_session, "/api/brief")).json()["stories"]]
     assert got == [("take 0", 3), ("other", 1)]
+
+
+async def test_brief_email_settings(db_session, me):
+    assert (await get(db_session, "/api/brief/email")).status_code == 401
+    assert (await me.get("/api/brief/email")).json() == {"hour": None, "tz": "UTC", "available": False}
+    r = await me.put("/api/brief/email", json={"hour": 7, "tz": "America/Toronto"})
+    assert r.status_code == 200 and (me.user.brief_hour, me.user.brief_tz) == (7, "America/Toronto")
+    for bad in ({"hour": 24, "tz": "UTC"}, {"hour": 7, "tz": "../etc/passwd"}, {"hour": 7}):
+        assert (await me.put("/api/brief/email", json=bad)).status_code == 422
+    assert (await me.put("/api/brief/email", json={"hour": None, "tz": "UTC"})).json()["hour"] is None

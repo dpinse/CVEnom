@@ -13,6 +13,7 @@ import type {
   ActorDetail,
   ActorListOut,
   ActorQuery,
+  BriefEmail,
   BriefOut,
   CountryActivity,
   CveDetail,
@@ -50,6 +51,7 @@ export const qk = {
   actors: (params: ActorQuery) => ["actors", params] as const,
   actor: (id: string) => ["actor", id] as const,
   brief: () => ["brief"] as const,
+  briefEmail: () => ["brief-email"] as const,
   watchlist: () => ["watchlist"] as const,
   vendors: (q: string) => ["vendors", q] as const,
   health: () => ["health"] as const,
@@ -334,6 +336,15 @@ export function useBrief() {
   return useRead({
     queryKey: qk.brief(),
     queryFn: ({ signal }) => api<BriefOut>("/brief", { signal }),
+  });
+}
+
+/** Signed-in only. */
+export function useBriefEmail(enabled: boolean) {
+  return useRead({
+    queryKey: qk.briefEmail(),
+    queryFn: ({ signal }) => api<BriefEmail>("/brief/email", { signal }),
+    enabled,
   });
 }
 

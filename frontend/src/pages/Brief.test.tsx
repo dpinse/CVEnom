@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { afterEach, describe, expect, test } from "vitest";
-import type { BriefItem, BriefOut } from "../lib/types";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import type { BriefEmail, BriefItem, BriefOut } from "../lib/types";
+import { pick } from "../test/picker";
 import { guest, item, member, renderAt, server, setupMsw, signIn } from "../test/shell";
 import Brief from "./Brief";
 
@@ -20,6 +21,11 @@ const brief = (o: Partial<BriefOut> = {}): BriefOut => ({
   due: none,
   stories: [],
   ...o,
+});
+let email: BriefEmail = { hour: null, tz: "UTC", available: false };
+beforeEach(() => {
+  email = { hour: null, tz: "UTC", available: false };
+  server.use(http.get("http://localhost/api/brief/email", () => HttpResponse.json(email)));
 });
 const serve = (b: BriefOut) => server.use(http.get("http://localhost/api/brief", () => HttpResponse.json(b)));
 
@@ -70,6 +76,29 @@ describe("Brief", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Mark as read" }));
     expect(await screen.findByText(/Tue.* 22 Dec.* 18:00 UTC/)).toBeInTheDocument();
     expect(sent).toEqual({ until: "2026-12-22T18:00:00Z" });
+  });
+
+  test("the email time is saved with the browser's zone; hidden while the server has no mail", async () => {
+    signIn(member);
+    serve(brief());
+    renderAt(<Brief />, "/brief");
+    await screen.findByRole("button", { name: "Mark as read" });
+    expect(screen.queryByRole("combobox", { name: "Email me the brief" })).toBeNull();
+    cleanup();
+
+    email = { ...email, available: true };
+    let sent: unknown;
+    server.use(
+      http.put("http://localhost/api/brief/email", async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ hour: 7, tz: "America/Toronto", available: true });
+      }),
+    );
+    renderAt(<Brief />, "/brief");
+    await screen.findByRole("combobox", { name: "Email me the brief" });
+    await pick("Email me the brief", "Email at 07:00");
+    expect(await screen.findByText("Every day, America/Toronto time")).toBeInTheDocument();
+    expect(sent).toEqual({ hour: 7, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
   });
 
   test("a guest gets the general sections and a sign-in hint, no read marker", async () => {

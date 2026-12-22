@@ -4,11 +4,12 @@ import { Link } from "react-router-dom";
 import { commonError } from "../components/formParts";
 import { Loading } from "../components/guards";
 import { severityOf } from "../components/LaneRow";
+import { SelectField } from "../components/Picker";
 import { api } from "../lib/api";
-import { qk, useBrief } from "../lib/queries";
+import { qk, useBrief, useBriefEmail } from "../lib/queries";
 import { relTime } from "../lib/relTime";
 import { Text } from "../lib/text";
-import type { BriefItem, BriefReason, BriefSection } from "../lib/types";
+import type { BriefEmail, BriefItem, BriefReason, BriefSection } from "../lib/types";
 import { useAuth } from "../lib/useAuth";
 import { useNow } from "../lib/useNow";
 
@@ -106,6 +107,49 @@ function Section({
   );
 }
 
+const OFF = "off";
+const HOURS = [
+  { value: OFF, label: "Email: off" },
+  ...Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `Email at ${String(h).padStart(2, "0")}:00` })),
+];
+
+/** The morning email: one choice, in the time zone of the browser that makes it. */
+function EmailTime() {
+  const qc = useQueryClient();
+  const { data } = useBriefEmail(true);
+  const save = useMutation({
+    mutationFn: (hour: number | null) =>
+      api<BriefEmail>("/brief/email", {
+        method: "PUT",
+        body: { hour, tz: Intl.DateTimeFormat().resolvedOptions().timeZone },
+      }),
+    onSuccess: (d) => qc.setQueryData(qk.briefEmail(), d),
+  });
+  if (!data) return null;
+  // Still offered while on, so it can be turned off after the server lost its mail settings.
+  if (!data.available && data.hour === null) return null;
+  return (
+    <div className="brief-email">
+      <SelectField
+        label="Email me the brief"
+        value={data.hour === null ? OFF : String(data.hour)}
+        options={HOURS}
+        onChange={(v) => save.mutate(v === OFF ? null : Number(v))}
+      />
+      {data.hour !== null && (
+        <span className="tsub">
+          {data.available
+            ? `Every day, ${data.tz.replaceAll("_", " ")} time`
+            : "This server can't send email right now"}
+        </span>
+      )}
+      <span className="form-errors" aria-live="assertive">
+        {save.isError && commonError(save.error)}
+      </span>
+    </div>
+  );
+}
+
 /** What changed since the user last marked the brief as read: their vendors first, then what everyone should know. */
 export default function Brief() {
   const { user } = useAuth();
@@ -137,14 +181,17 @@ export default function Brief() {
           </p>
         </div>
         {user && (
-          <button
-            type="button"
-            className="btn"
-            disabled={seen.isPending}
-            onClick={() => seen.mutate(data.generated_at)}
-          >
-            Mark as read
-          </button>
+          <div className="brief-actions">
+            <EmailTime />
+            <button
+              type="button"
+              className="btn"
+              disabled={seen.isPending}
+              onClick={() => seen.mutate(data.generated_at)}
+            >
+              Mark as read
+            </button>
+          </div>
         )}
       </div>
       <div className="form-errors" aria-live="assertive">

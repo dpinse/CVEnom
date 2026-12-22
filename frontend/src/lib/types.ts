@@ -350,6 +350,14 @@ export interface BriefOut {
   stories: (LoudStory & { coverage: number })[];
 }
 
+/** GET/PUT /brief/email. `available`: the server can send mail at all. */
+export interface BriefEmail {
+  /** local hour in `tz`; null = off */
+  hour: number | null;
+  tz: string;
+  available: boolean;
+}
+
 export interface CveQuery {
   /** only CVEs of the signed-in user's followed vendors */
   mine?: boolean;

@@ -363,3 +363,9 @@ class BriefOut(BaseModel):
     exploits: BriefSection
     due: BriefSection
     stories: list[BriefStory]
+
+
+class BriefEmailOut(BaseModel):
+    hour: int | None
+    tz: str
+    available: bool  # the server has SMTP set up

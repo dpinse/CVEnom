@@ -428,11 +428,11 @@ def test_email_overall_timeout(monkeypatch):
 
     from cvenom.alerts import email as email_mod
 
-    async def slow(self, *a, **k):
+    async def slow(*a, **k):
         await asyncio.sleep(3600)
 
     monkeypatch.setattr(email_mod, "SEND_TIMEOUT_S", 0.2)
-    monkeypatch.setattr(EmailSink, "_send", slow)
+    monkeypatch.setattr(email_mod, "deliver", slow)
     with pytest.raises(SinkError) as ei:
         EmailSink(smtp_settings()).send(None, make_cve(), make_rule(), mail_recipient())
     assert str(ei.value) == "smtp error: TimeoutError"
