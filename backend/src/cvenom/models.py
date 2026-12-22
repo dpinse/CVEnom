@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -242,6 +243,10 @@ class User(Base):
     mfa_last_step: Mapped[int | None] = mapped_column(BigInteger)
     # The daily brief covers what changed after this ("Mark as read").
     brief_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Daily brief email: local hour to send at (NULL = off), its IANA zone, and the last one sent.
+    brief_hour: Mapped[int | None] = mapped_column(SmallInteger)
+    brief_tz: Mapped[str] = mapped_column(String(64), default="UTC", server_default="UTC")
+    brief_emailed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         CheckConstraint("role in ('admin','member')", name="ck_app_user_role"),

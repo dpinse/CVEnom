@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Annotated
+from zoneinfo import available_timezones
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -19,7 +20,7 @@ from cvenom.watch import build_brief, watch_counts, watch_items
 from .deps import RESTRICTED_SOURCES, SessionDep, current_user, public_or_user, require_user, restricted_sources
 from .ratelimit import rate_limit
 from .routes_read import _item, _loud_since, _recent_counts, _utf8_query
-from .schemas_api import BriefOut, VendorOut, WatchItemOut
+from .schemas_api import BriefEmailOut, BriefOut, VendorOut, WatchItemOut
 
 MAX_WATCH_ITEMS = 50
 VENDOR_RESULTS = 20
@@ -36,6 +37,12 @@ class WatchIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     vendor: str = Field(min_length=1, max_length=128)
     product: str = Field(default="", max_length=128)
+
+
+class BriefEmailIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    hour: int | None = Field(ge=0, le=23)
+    tz: str = Field(max_length=64)
 
 
 class SeenIn(BaseModel):
@@ -142,6 +149,31 @@ def brief(session: Session = SessionDep, user: User | None = Depends(current_use
             for name, s in data["sections"].items()
         },
     }
+
+
+def _email_json(user: User, settings) -> dict:
+    return {
+        "hour": user.brief_hour, "tz": user.brief_tz,
+        "available": bool(settings.smtp_host and settings.smtp_from_addr),
+    }
+
+
+@router.get("/brief/email", response_model=BriefEmailOut)
+def get_brief_email(request: Request, user: User = Depends(require_user)) -> dict:
+    return _email_json(user, request.app.state.settings)
+
+
+@router.put("/brief/email", response_model=BriefEmailOut)
+def set_brief_email(
+    body: BriefEmailIn, request: Request, session: Session = SessionDep, user: User = Depends(require_user)
+) -> dict:
+    """Goes to the account's own address only, so there is no recipient to verify."""
+    if body.tz not in available_timezones():
+        raise _error(422, "validation_error")
+    user.brief_hour, user.brief_tz = body.hour, body.tz
+    if body.hour is None:
+        user.brief_emailed_at = None
+    return _email_json(user, request.app.state.settings)
 
 
 @router.post("/brief/seen", status_code=204)

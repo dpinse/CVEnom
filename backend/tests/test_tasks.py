@@ -38,7 +38,7 @@ def test_beat_schedule_has_entry_per_collector_and_maintenance():
     assert purge["task"] == purge_geo_task.name
     assert isinstance(purge["schedule"], crontab)
     assert purge["schedule"] == crontab(minute=23)
-    assert set(beat_schedule) == collect | {"maintenance-geoip", "maintenance-purge-geo",
+    assert set(beat_schedule) == collect | {"brief-email", "maintenance-geoip", "maintenance-purge-geo",
                                             "alerts-dispatch", "maintenance-purge-sessions"}
 
 

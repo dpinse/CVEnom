@@ -59,9 +59,11 @@ def watch_counts(session, item: WatchItem, now: datetime) -> dict:
     return dict(row._mapping)
 
 
-def brief_since(user: User | None, now: datetime) -> datetime:
-    seen = user.brief_seen_at if user is not None else None
-    return now - FIRST_BRIEF if seen is None else max(seen, now - MAX_BRIEF)
+def brief_since(user: User | None, now: datetime, *, email: bool = False) -> datetime:
+    """The email also starts after the previous one, or unread changes would repeat every morning."""
+    marks = [user.brief_seen_at, user.brief_emailed_at if email else None] if user is not None else []
+    known = [m for m in marks if m is not None]
+    return max(*known, now - MAX_BRIEF) if known else now - FIRST_BRIEF
 
 
 def _event_since(kind: str, since: datetime):
@@ -118,9 +120,11 @@ def _stories(session, since: datetime, exclude: frozenset[str]) -> list[dict]:
     return out
 
 
-def build_brief(session, user: User | None, now: datetime, exclude_stories: frozenset[str]) -> dict:
+def build_brief(
+    session, user: User | None, now: datetime, exclude_stories: frozenset[str], *, email: bool = False
+) -> dict:
     """Sections of CVE rows; a CVE shown under the user's vendors is not repeated in the general ones."""
-    since = brief_since(user, now)
+    since = brief_since(user, now, email=email)
     items = watch_items(session, user)
     mine = watched(items)
     others = not_(mine) if items else true()

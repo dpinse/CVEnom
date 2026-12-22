@@ -13,7 +13,7 @@ Users choose what they care about, and the radar tells them when it shows up in 
   - Each new breach becomes an item on the radar, showing the breached site, the breach and added dates, the account count and the data classes exposed.
   - HIBP's breach data is CC BY 4.0, so attribution is required.
   - Link these entries to the breach news the existing feeds already ingest, rather than duplicating them.
-- **Built so far:** a private vendor and product watchlist per user, and a daily brief that puts it first. Neither sends anything yet: a morning email and per-user alerts are the next step.
+- **Built so far:** a private vendor and product watchlist per user, and a daily brief that puts it first, on the site and as an optional daily email. Per-user alerts are the next step.
 - **Personal watch terms:** beyond vendors and products, each user defines terms such as domains or keywords.
   - New breaches whose domain matches, and news stories that mention or link to a watched term, alert that user through email or webhook.
   - Name matching needs care to avoid false positives. Short or common words such as "Box" or "Square" are the hard cases.

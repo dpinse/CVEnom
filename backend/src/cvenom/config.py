@@ -71,6 +71,18 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_from_addr: str | None = None
     smtp_starttls: bool = True
+    # Where users open CVEnom, e.g. https://cvenom.example.com: links in the brief email. Unset = no links.
+    app_url: str | None = None
+
+    @field_validator("app_url")
+    @classmethod
+    def _check_app_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parts = urlsplit(value.strip())
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise ValueError("APP_URL must be an http(s) URL")
+        return value.strip().rstrip("/")
 
     @field_validator(
         "nvd_api_key", "vulncheck_api_token", "github_token", "maxmind_license_key",

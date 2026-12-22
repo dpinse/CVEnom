@@ -55,6 +55,9 @@ async function signedInAdmin(page: Page) {
     ]),
   );
   await page.route("**/api/vendors*", (r) => json(r, [{ vendor: "cisco", label: "Cisco", cves: 302 }]));
+  await page.route("**/api/brief/email", (r) =>
+    json(r, { hour: 7, tz: "America/Argentina/Buenos_Aires", available: true }),
+  );
   await page.route("**/api/watchlist", (r) =>
     json(r, [
       {

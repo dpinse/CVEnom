@@ -26,6 +26,7 @@ from cvenom.collectors.base import REGISTRY
 from cvenom.config import get_settings
 from cvenom.db import get_engine, session_scope
 from cvenom import live, secretbox
+from cvenom.alerts.brief import send_due
 from cvenom.alerts.dispatch import dispatch_once
 from cvenom.alerts.sinks import build_sinks
 from cvenom.models import (
@@ -312,6 +313,8 @@ SESSION_RETENTION = timedelta(days=7)
 INVITE_EXPIRED_RETENTION = timedelta(days=7)
 INVITE_USED_RETENTION = timedelta(days=30)
 SIGNING_KEY_EXTRA_RETENTION = timedelta(days=1)  # beyond the verification grace window
+BRIEF_EMAIL_LOCK = "brief-email"
+BRIEF_EMAIL_EVERY = 600
 ALERT_EVENT_RETENTION = timedelta(days=30)
 ALERT_DELIVERY_RETENTION = timedelta(days=90)
 
@@ -332,6 +335,18 @@ def alerts_dispatch_job(*, lock: CollectorLock | None = None, session_factory=se
         return {"ok": False}
     finally:
         _release(lock, ALERTS_DISPATCH_LOCK)
+
+
+def brief_email_job(*, lock: CollectorLock | None = None, session_factory=session_scope,
+                    now: datetime | None = None) -> dict:
+    lock = lock if lock is not None else RedisLock()
+    if not lock.acquire(BRIEF_EMAIL_LOCK, BRIEF_EMAIL_EVERY):
+        log.info("brief email already running; skipping")
+        return {"skipped": True}
+    try:
+        return {"ok": True, **send_due(session_factory, now or datetime.now(timezone.utc))}
+    finally:
+        _release(lock, BRIEF_EMAIL_LOCK)
 
 
 def _purge_rows(session, now: datetime) -> dict:
@@ -383,6 +398,11 @@ def alerts_dispatch_task() -> dict:
     return alerts_dispatch_job()
 
 
+@celery_app.task(name="cvenom.tasks.brief_email_task")
+def brief_email_task() -> dict:
+    return brief_email_job()
+
+
 @celery_app.task(name="cvenom.tasks.purge_sessions_task")
 def purge_sessions_task() -> dict:
     return purge_sessions_job()
@@ -405,6 +425,8 @@ beat_schedule["maintenance-purge-geo"] = {"task": purge_geo_task.name, "schedule
 # expires: if workers are down, stale 60 s ticks are discarded instead of piling up.
 beat_schedule["alerts-dispatch"] = {"task": alerts_dispatch_task.name, "schedule": 60.0,
                                     "options": {"expires": 55}}
+beat_schedule["brief-email"] = {"task": brief_email_task.name, "schedule": BRIEF_EMAIL_EVERY,
+                                "options": {"expires": BRIEF_EMAIL_EVERY}}
 beat_schedule["maintenance-purge-sessions"] = {"task": purge_sessions_task.name, "schedule": crontab(minute=41, hour=3),
                                                "options": {"expires": 24 * 3600}}
 celery_app.conf.beat_schedule = beat_schedule
