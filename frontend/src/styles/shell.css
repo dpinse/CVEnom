@@ -261,7 +261,7 @@ header.command {
 }
 
 @media (max-width: 640px) {
-  /* The bar wraps to three rows on a phone: pinned, it would hold a fifth of the screen.
+  /* The bar wraps on a phone: pinned, it would hold a good part of the screen.
      relative (not sticky) so the account menu below can anchor to the bar. */
   header.command {
     position: relative;
@@ -277,14 +277,12 @@ header.command {
     left: var(--gutter);
     right: var(--gutter);
   }
-  .cnav {
-    gap: 10px;
-  }
   .brand .kicker {
     display: none;
   }
-  .cspacer {
-    flex-basis: 100%;
+  /* last, on a row of its own, so the brand and the buttons share the first */
+  .readout {
+    order: 1;
   }
   .user-email {
     max-width: 12ch;
@@ -315,6 +313,45 @@ header.command {
 .cnav a:focus-visible {
   outline: 2px solid var(--scope);
   outline-offset: 2px;
+}
+
+.tabicon {
+  display: none;
+}
+/* Phone: the same nav becomes a tab bar in thumb reach. */
+@media (max-width: 640px) {
+  .cnav {
+    position: fixed;
+    inset: auto 0 0;
+    gap: 0;
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  }
+  .cnav a {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 8px 2px 7px;
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+  .cnav a[aria-current="page"] {
+    box-shadow: inset 0 2px 0 var(--scope);
+  }
+  .cnav a:focus-visible {
+    outline-offset: -2px;
+  }
+  .tabicon {
+    display: block;
+  }
+  /* the last content clears the fixed bar */
+  main {
+    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 .seg {

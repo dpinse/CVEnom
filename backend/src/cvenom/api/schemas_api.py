@@ -307,3 +307,59 @@ class ActorDetail(ActorItem):
 
 
 CveDetail.model_rebuild()
+
+
+class VendorOut(BaseModel):
+    vendor: str
+    label: str
+    cves: int
+
+
+class WatchItemOut(BaseModel):
+    id: int
+    vendor: str
+    product: str
+    label: str
+    # Last 30 days, except `due` (KEV deadline within 7 days).
+    exploited: int
+    exploits: int
+    new: int
+    due: int
+
+
+class BriefReason(BaseModel):
+    kind: Literal["kev_added", "poc_published", "epss_crossed", "scored"]
+    source: str
+    at: UtcDatetime
+
+
+class BriefItem(CveItem):
+    kev_due: date | None
+    reasons: list[BriefReason]
+    follows: list[str]
+
+
+class BriefSection(BaseModel):
+    total: int
+    items: list[BriefItem]
+
+
+class BriefStory(BaseModel):
+    title: str
+    summary: str
+    url: str
+    source: str
+    published: UtcDatetime
+    cve_ids: list[str]
+    coverage: int
+
+
+class BriefOut(BaseModel):
+    since: UtcDatetime
+    generated_at: UtcDatetime
+    watching: int
+    vendors: BriefSection
+    exploited: BriefSection
+    exploits: BriefSection
+    due: BriefSection
+    stories: list[BriefStory]

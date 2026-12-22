@@ -209,6 +209,8 @@ class NormalizedCve(BaseModel):
     poc_badge: bool = False
     patch_available: bool | None = None
     affected: list[str] = Field(default_factory=list)
+    # Vendor keys the source states outright (KEV); the rest are derived on upsert (cvenom.vendors).
+    vendor_keys: list[str] = Field(default_factory=list)
     summary: str | None = None
     # KEV catalog detail (CISA / VulnCheck) and NVD detail. None = "not provided":
     # upsert_cve leaves the stored value alone, so a KEV record never wipes NVD lists.

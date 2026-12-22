@@ -1,0 +1,101 @@
+{
+  "since": "2026-12-21T18:00:00Z",
+  "generated_at": "2026-12-22T18:00:00Z",
+  "watching": 0,
+  "vendors": {
+    "total": 0,
+    "items": []
+  },
+  "exploited": {
+    "total": 1,
+    "items": [
+      {
+        "cve_id": "CVE-2026-1001",
+        "cvss": 9.8,
+        "epss_percentile": 0.97,
+        "kev": true,
+        "kev_added": "2026-11-01",
+        "kev_source": "cisa",
+        "poc_badge": false,
+        "patch_available": true,
+        "published": "2026-10-30T00:00:00Z",
+        "summary": "Acme Gateway 4.2 remote code execution",
+        "recent_story_count": 1,
+        "product": "Acme Gateway",
+        "last_seen": "2026-11-05T11:00:00Z",
+        "kev_due": "2026-12-24",
+        "reasons": [
+          {
+            "kind": "kev_added",
+            "source": "CISA KEV",
+            "at": "2026-12-21T00:00:00Z"
+          },
+          {
+            "kind": "poc_published",
+            "source": "Metasploit",
+            "at": "2026-12-21T09:00:00Z"
+          }
+        ],
+        "follows": []
+      }
+    ]
+  },
+  "exploits": {
+    "total": 0,
+    "items": []
+  },
+  "due": {
+    "total": 1,
+    "items": [
+      {
+        "cve_id": "CVE-2026-1001",
+        "cvss": 9.8,
+        "epss_percentile": 0.97,
+        "kev": true,
+        "kev_added": "2026-11-01",
+        "kev_source": "cisa",
+        "poc_badge": false,
+        "patch_available": true,
+        "published": "2026-10-30T00:00:00Z",
+        "summary": "Acme Gateway 4.2 remote code execution",
+        "recent_story_count": 1,
+        "product": "Acme Gateway",
+        "last_seen": "2026-11-05T11:00:00Z",
+        "kev_due": "2026-12-24",
+        "reasons": [
+          {
+            "kind": "kev_added",
+            "source": "CISA KEV",
+            "at": "2026-12-21T00:00:00Z"
+          },
+          {
+            "kind": "poc_published",
+            "source": "Metasploit",
+            "at": "2026-12-21T09:00:00Z"
+          }
+        ],
+        "follows": []
+      }
+    ]
+  },
+  "stories": [
+    {
+      "title": "Gateway flaw hits thousands",
+      "summary": "Attackers are exploiting it.",
+      "url": "https://news.example/gateway",
+      "source": "Example News",
+      "published": "2026-11-05T08:00:00Z",
+      "cve_ids": ["CVE-2026-3001"],
+      "coverage": 2
+    },
+    {
+      "title": "<img src=x onerror=alert(1)> &lt;script&gt;alert(2)&lt;/script&gt;",
+      "summary": "<img src=x onerror=alert(1)>",
+      "url": "https://news.example/xss",
+      "source": "Example News",
+      "published": "2026-11-05T07:00:00Z",
+      "cve_ids": [],
+      "coverage": 2
+    }
+  ]
+}

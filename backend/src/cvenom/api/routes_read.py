@@ -38,6 +38,8 @@ from cvenom.ranges import DEFAULT_RANGE, RANGE_DAYS, RangeKey, range_start
 from cvenom.intel import actors_for_cve
 from cvenom.schemas import ADVISORY_SOURCES, CVE_ID_RE, AffectedVersion, validate_http_url
 from cvenom.scoring import Lane
+from cvenom.vendors import product_key, vendor_key, vendor_pred
+from cvenom.watch import watch_items, watched
 
 from .deps import (
     RESTRICTED_SOURCES,
@@ -73,6 +75,7 @@ from .schemas_api import (
 # Cached routes must not vary on request headers (see ResponseCacheMiddleware).
 CACHE_PATHS: dict[str, frozenset[str]] = {
     "/api/lanes": frozenset({"range", "limit"}),
+    "/api/brief": frozenset(),
     "/api/velocity": frozenset({"days"}),
     "/api/summary": frozenset({"range"}),
     "/api/volume": frozenset({"range"}),
@@ -238,6 +241,9 @@ def search_cves(
     to: date | None = None,
     kev_from: date | None = None,
     kev_to: date | None = None,
+    vendor: Annotated[str | None, Query(max_length=128)] = None,
+    product: Annotated[str | None, Query(max_length=128)] = None,
+    mine: bool = False,
     sort: SortKey | None = None,
     page: Annotated[int, Query(ge=1, le=10000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
@@ -248,6 +254,12 @@ def search_cves(
     hidden = restricted_sources(user)
     sev_keys = _parse_csv(sev, SEV_KEYS)
     status_keys = tuple(k for k in _parse_csv(status, STATUS_KEYS) if k != "all")
+
+    if mine and user is None:
+        raise HTTPException(status_code=401, detail={"error": "unauthorized"})
+    vendor_conds = [watched(watch_items(session, user))] if mine else []
+    if vendor:
+        vendor_conds.append(vendor_pred(vendor_key(vendor), product_key(product or "")))
 
     exact_id = None
     if q and CVE_ID_RE.fullmatch(q.strip().upper()):
@@ -279,6 +291,7 @@ def search_cves(
                 kev_to=kev_to,
                 hidden=hidden,
             ),
+            *vendor_conds,
         ]
 
     filtered_out = False

@@ -230,7 +230,7 @@ def test_kev_alerted_at_migration_backfill_and_model(scratch_url):
     assert rows == {"CVE-2026-0001": True, "CVE-2026-0002": False}  # only kev_added backfills
     assert tuple(col) == ("timestamp with time zone", "YES", None)
     # At 0005 the cve table is the head model minus the columns later revisions add.
-    assert cols == {c.name for c in Cve.__table__.columns} - CVE_0006_COLS - {"affected_versions", "pocs"}
+    assert cols == {c.name for c in Cve.__table__.columns} - CVE_0006_COLS - CVE_LATER_COLS
     command.downgrade(cfg, "0004")
     with eng.connect() as c:
         cols = {r[0] for r in c.execute(text(
@@ -243,6 +243,8 @@ CVE_0006_COLS = {
     "kev_name", "kev_action", "kev_due", "kev_ransomware", "kev_notes",
     "cvss_vector", "cvss_severity", "cwes", "references", "last_modified",
 }
+# added in 0008, 0012 and 0019
+CVE_LATER_COLS = {"affected_versions", "pocs", "vendor_keys", "scored_at"}
 
 
 def _load_0006():
@@ -329,7 +331,7 @@ def test_migration_0006_cleanup(scratch_url):
         "https://example.com/x.onion": False, "https://x.onionz.example/": False,
     }
     # Schema matches the models (names, nullability, server defaults, types).
-    assert set(cve_cols) == {col.name for col in Cve.__table__.columns} - {"affected_versions", "pocs"}  # added in 0008 / 0012
+    assert set(cve_cols) == {col.name for col in Cve.__table__.columns} - CVE_LATER_COLS
     assert set(story_cols) == {col.name for col in Story.__table__.columns}
     for table, cols in ((Cve.__table__, cve_cols), (Story.__table__, story_cols)):
         for col in table.columns:
@@ -615,3 +617,27 @@ def test_migrations_0017_0018_search_uses_trigram_indexes(scratch_url):
     command.downgrade(cfg, "0016")
     assert not (trgm & _indexes(scratch_url))
     command.upgrade(cfg, "head")
+
+
+def test_migration_0019_backfills_vendor_keys_and_round_trips(scratch_url):
+    backend = Path(__file__).resolve().parents[1]
+    cfg = Config(str(backend / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend / "migrations"))
+    command.upgrade(cfg, "0018")
+    eng = create_engine(scratch_url)
+    try:
+        with eng.begin() as c:
+            c.execute(text(
+                "insert into cve (cve_id, affected_versions, \"references\") values "
+                "('CVE-2026-0001', '[{\"vendor\": \"fortinet\", \"product\": \"fortios\"}]', '[]'), "
+                "('CVE-2026-0002', '[]', '[{\"url\": \"https://msrc.microsoft.com/x\", \"tags\": []}]'), "
+                "('CVE-2026-0003', '[]', '[]')"))
+        command.upgrade(cfg, "0019")
+        with eng.connect() as c:
+            rows = dict(c.execute(text("select cve_id, vendor_keys from cve")).all())
+        assert rows == {
+            "CVE-2026-0001": ["fortinet", "fortinet:fortios"], "CVE-2026-0002": ["microsoft"], "CVE-2026-0003": []}
+        command.downgrade(cfg, "0018")
+        assert "ix_cve_vendor_keys" not in _indexes(scratch_url)
+    finally:
+        eng.dispose()

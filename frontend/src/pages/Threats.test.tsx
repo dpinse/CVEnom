@@ -85,7 +85,17 @@ describe("parseThreatFilters", () => {
       sort: "newest",
       page: 1,
       published: undefined,
+      mine: false,
+      vendor: undefined,
+      product: undefined,
     });
+  });
+
+  test("a product filter needs its vendor", () => {
+    const f = parseThreatFilters(new URLSearchParams("mine=1&vendor=cisco&product=ios"));
+    expect(f).toMatchObject({ mine: true, vendor: "cisco", product: "ios" });
+    expect(toCveQuery(f)).toMatchObject({ mine: true, vendor: "cisco", product: "ios" });
+    expect(parseThreatFilters(new URLSearchParams("product=ios")).product).toBeUndefined();
   });
 
   test("junk falls back to defaults", () => {
@@ -116,6 +126,7 @@ describe("parseThreatFilters", () => {
       nopatch: true,
       sort: "due",
       page: 3,
+      mine: false,
     });
   });
 

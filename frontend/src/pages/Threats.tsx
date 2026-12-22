@@ -5,6 +5,7 @@ import { ApiError, RateLimited } from "../lib/api";
 import { useCveSearch } from "../lib/queries";
 import { relTime } from "../lib/relTime";
 import { Text } from "../lib/text";
+import { useAuth } from "../lib/useAuth";
 import type { CveItem } from "../lib/types";
 import { severityOf, type Sev } from "../components/LaneRow";
 import { SelectField } from "../components/Picker";
@@ -113,7 +114,12 @@ function ResultRow({ item, filters, now }: { item: CveItem; filters: ThreatFilte
 
 function ThreatsCves() {
   const [sp, setSp] = useSearchParams();
-  const filters = useMemo(() => parseThreatFilters(sp), [sp]);
+  const { user } = useAuth();
+  // Guests follow nothing: a shared ?mine=1 link shows them the unfiltered list.
+  const filters = useMemo(() => {
+    const f = parseThreatFilters(sp);
+    return user ? f : { ...f, mine: false };
+  }, [sp, user]);
   const { page } = filters;
 
   // Sticky: the 422 notice outlives the automatic page reset's refetch; any user edit clears it.
@@ -186,6 +192,11 @@ function ThreatsCves() {
   const active: { label: string; remove: Patch }[] = [];
   if (filters.excludeKev) active.push({ label: "Not in KEV", remove: { exclude_kev: undefined } });
   if (filters.due) active.push({ label: "KEV due within 7 days", remove: { due: undefined } });
+  if (filters.vendor)
+    active.push({
+      label: `Vendor: ${filters.vendor}${filters.product ? `, ${filters.product}` : ""}`,
+      remove: { vendor: undefined, product: undefined },
+    });
   if (filters.published)
     active.push({
       label: `Published ${PUBLISHED_DAY.format(new Date(`${filters.published}T00:00:00Z`))}`,
@@ -227,6 +238,18 @@ function ThreatsCves() {
           </div>
         </div>
         <div className="frow fgroups">
+          {user && (
+            <div className="fgroup">
+              <button
+                type="button"
+                className="chip-btn"
+                aria-pressed={filters.mine}
+                onClick={() => update({ mine: filters.mine ? undefined : "1" }, true)}
+              >
+                My vendors
+              </button>
+            </div>
+          )}
           <div className="fgroup" role="group" aria-labelledby="fl-status">
             <span className="flabel" id="fl-status">
               Status
