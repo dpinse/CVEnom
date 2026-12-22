@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useLiveUpdates, type LiveStatus } from "../lib/live";
 import { useRange } from "../lib/range";
 import { relTime } from "../lib/relTime";
 import { useNow } from "../lib/useNow";
 import { useTheme } from "../lib/theme";
+import { useAuth } from "../lib/useAuth";
 import { RangeControl } from "./RangeControl";
 import { UserMenu } from "./UserMenu";
 
@@ -58,9 +60,30 @@ function ThemeToggle() {
   );
 }
 
+/** Shown only when the nav is the phone's bottom tab bar (shell.css). */
+function TabIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      className="tabicon"
+      viewBox="0 0 20 20"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
 export function CommandBar() {
   const { pathname } = useLocation();
   const { range } = useRange();
+  const { user } = useAuth();
   return (
     <header className="command gutter">
       <Link className="brand" to="/">
@@ -69,9 +92,32 @@ export function CommandBar() {
       </Link>
       <nav className="cnav" aria-label="Main">
         <NavLink to={{ pathname: "/", search: `?range=${range}` }} end>
+          <TabIcon>
+            <circle cx="10" cy="10" r="7.25" />
+            <path d="M10 10 15 5.5" />
+          </TabIcon>
           Dashboard
         </NavLink>
-        <NavLink to="/threats">Threats</NavLink>
+        <NavLink to="/brief">
+          <TabIcon>
+            <path d="M4 3.75h12v12.5H4zM7 7.5h6M7 10.25h6M7 13h3.5" />
+          </TabIcon>
+          Brief
+        </NavLink>
+        <NavLink to="/threats">
+          <TabIcon>
+            <path d="M10 3.25 17.25 16H2.75zM10 8.25v3.5M10 13.75v.25" />
+          </TabIcon>
+          Threats
+        </NavLink>
+        {user && (
+          <NavLink to="/watchlist">
+            <TabIcon>
+              <path d="M5.25 3.25h9.5v13.5L10 13.25l-4.75 3.5z" />
+            </TabIcon>
+            Watchlist
+          </NavLink>
+        )}
       </nav>
       <div className="cspacer" />
       {pathname === "/" && <RangeControl />}

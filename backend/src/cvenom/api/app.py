@@ -26,6 +26,7 @@ from .routes_mfa import router as mfa_router
 from .routes_read import CACHE_PATHS
 from .routes_read import router as read_router
 from .routes_users import router as users_router
+from .routes_watch import router as watch_router
 from .routes_ws import router as ws_router
 
 log = logging.getLogger(__name__)
@@ -125,6 +126,7 @@ def create_app(
     app.include_router(alerts_router)
     app.include_router(read_router)
     app.include_router(intel_router)
+    app.include_router(watch_router)
     app.include_router(ws_router)
 
     @app.get("/api/health")

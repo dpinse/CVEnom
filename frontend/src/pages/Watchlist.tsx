@@ -1,0 +1,193 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { commonError } from "../components/formParts";
+import { ApiError, api } from "../lib/api";
+import { useVendors, useWatchlist } from "../lib/queries";
+import { Text, decodeEntities } from "../lib/text";
+import type { VendorOption, WatchItem } from "../lib/types";
+import { useDebouncedQ } from "./threatsShared";
+
+const MAX_NAME = 128;
+const COUNTS: { key: "exploited" | "exploits" | "new" | "due"; label: string; filter: Record<string, string> }[] = [
+  { key: "exploited", label: "Exploited, 30 days", filter: { status: "exploited", added: "month" } },
+  { key: "exploits", label: "Public exploits, 30 days", filter: { poc: "1", added: "month" } },
+  { key: "new", label: "New CVEs, 30 days", filter: { added: "month" } },
+  { key: "due", label: "Deadlines, 7 days", filter: { due: "7d" } },
+];
+
+/** The Threats list behind a count: same vendor, product and window. */
+function countHref(w: WatchItem, filter: Record<string, string>): string {
+  const sp = new URLSearchParams({ vendor: w.vendor, ...(w.product && { product: w.product }), ...filter });
+  return `/threats?${sp}`;
+}
+
+const nameOf = (w: Pick<WatchItem, "label" | "product">) =>
+  decodeEntities(w.label) + (w.product ? `, ${w.product}` : "");
+
+function followError(e: unknown): string {
+  const code = e instanceof ApiError ? e.code : "";
+  if (code === "no_match") return "No recorded CVE matches that product. Check the spelling, or leave it empty.";
+  if (code === "already_following") return "You already follow that.";
+  if (code === "watchlist_full") return "Your watchlist is full. Unfollow something first.";
+  return commonError(e);
+}
+
+export default function Watchlist() {
+  const qc = useQueryClient();
+  const [q, setQ] = useState("");
+  const [product, setProduct] = useState("");
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const headRef = useRef<HTMLHeadingElement>(null);
+  const search = useDebouncedQ(q, setQ);
+  const list = useWatchlist();
+  const vendors = useVendors(q);
+
+  /** Everything a followed vendor changes: the list itself, the brief and the "My vendors" filter. */
+  const refresh = () =>
+    Promise.all(["watchlist", "brief", "cves"].map((root) => qc.invalidateQueries({ queryKey: [root] })));
+
+  const follow = useMutation({
+    mutationFn: (v: VendorOption) =>
+      api<WatchItem>("/watchlist", { method: "POST", body: { vendor: v.vendor, product: product.trim() } }),
+    onSuccess: async (w) => {
+      setError("");
+      setStatus(`Following ${nameOf(w)}`);
+      setProduct("");
+      await refresh();
+    },
+    onError: (e) => {
+      setStatus("");
+      setError(followError(e));
+    },
+  });
+  const unfollow = useMutation({
+    mutationFn: async (w: WatchItem) => {
+      try {
+        await api(`/watchlist/${w.id}`, { method: "DELETE" });
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 404)) throw e; // 404: already gone
+      }
+      return w;
+    },
+    onSuccess: async (w) => {
+      setError("");
+      setStatus(`Unfollowed ${nameOf(w)}`);
+      await refresh();
+      headRef.current?.focus(); // the pressed button is gone
+    },
+    onError: (e) => setError(commonError(e)),
+  });
+
+  const followed = new Set(list.data?.map((w) => `${w.vendor}:${w.product}`));
+  // Unasked, suggestions only help an empty list; after that they push it off a phone screen.
+  const suggest = q !== "" || list.data?.length === 0;
+  const wanted = product.trim().toLowerCase();
+  return (
+    <section className="page gutter">
+      <h1>Watchlist</h1>
+      <p className="tsub">
+        Follow the vendors you use. Their changes come first in your <Link to="/brief">daily brief</Link>. Only you can
+        see this list.
+      </p>
+      <form className="watch-add" role="search" onSubmit={(e) => e.preventDefault()}>
+        <label>
+          Find a vendor
+          <input
+            type="search"
+            value={search.qText}
+            onChange={(e) => search.onChange(e.target.value)}
+            maxLength={MAX_NAME}
+            autoComplete="off"
+          />
+        </label>
+        <label>
+          Only this product (optional)
+          <input
+            type="text"
+            value={product}
+            onChange={(e) => setProduct(e.target.value)}
+            maxLength={MAX_NAME}
+            autoComplete="off"
+          />
+        </label>
+      </form>
+      <div className="form-errors" aria-live="assertive">
+        {error && <p>{error}</p>}
+      </div>
+      <p className="sr-only" role="status">
+        {status}
+      </p>
+      {vendors.isError && <p className="sempty">Could not load vendors.</p>}
+      {suggest && vendors.data?.length === 0 && <p className="sempty">No vendor matches “{q}”.</p>}
+      <ul className="watch-results" aria-label="Vendors">
+        {(suggest ? (vendors.data ?? []) : [])
+          .filter((v) => !followed.has(`${v.vendor}:${wanted}`))
+          .map((v) => (
+            <li key={v.vendor}>
+              <button type="button" className="btn" disabled={follow.isPending} onClick={() => follow.mutate(v)}>
+                <span>
+                  Follow <Text value={v.label} />
+                </span>
+                <span className="n">{v.cves} CVEs</span>
+              </button>
+            </li>
+          ))}
+      </ul>
+      <h2 ref={headRef} tabIndex={-1}>
+        Following
+      </h2>
+      {list.isPending && <p role="status">Loading your watchlist…</p>}
+      {list.isError && <p className="sempty">Could not load your watchlist.</p>}
+      {list.data?.length === 0 && <p className="sempty">You are not following any vendors yet.</p>}
+      {!!list.data?.length && (
+        <div className="stable-wrap">
+          <table className="stable watch">
+            <thead>
+              <tr>
+                <th scope="col">Vendor</th>
+                {COUNTS.map((c) => (
+                  <th key={c.key} scope="col">
+                    {c.label}
+                  </th>
+                ))}
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.data.map((w) => (
+                <tr key={w.id}>
+                  <th scope="row">
+                    <Text value={w.label} />
+                    {w.product && <span className="watch-prod"> {w.product}</span>}
+                  </th>
+                  {COUNTS.map((c) => (
+                    <td key={c.key}>
+                      <Link to={countHref(w, c.filter)} aria-label={`${nameOf(w)}: ${w[c.key]} ${c.label}`}>
+                        {w[c.key]}
+                      </Link>
+                    </td>
+                  ))}
+                  <td>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={unfollow.isPending}
+                      aria-label={`Unfollow ${nameOf(w)}`}
+                      onClick={() => unfollow.mutate(w)}
+                    >
+                      Unfollow
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

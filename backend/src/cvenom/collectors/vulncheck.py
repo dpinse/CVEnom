@@ -18,6 +18,7 @@ from cvenom.collectors.base import (
 from cvenom.collectors.seenstate import track_new
 from cvenom.config import get_settings
 from cvenom.schemas import NormalizedCve
+from cvenom.vendors import keys_for
 
 log = logging.getLogger(__name__)
 
@@ -113,6 +114,7 @@ class VulnCheckCollector(Collector):
                                 kev_source="vulncheck",
                                 kev_added=added,
                                 affected=affected,
+                                vendor_keys=keys_for(vendor, product),
                                 **detail,
                             )
                         )

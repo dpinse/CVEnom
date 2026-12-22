@@ -18,6 +18,7 @@ import "./styles/search.css";
 import "./styles/threat.css";
 import "./styles/auth.css";
 import "./styles/admin.css";
+import "./styles/brief.css";
 import { initTheme } from "./lib/theme";
 
 initTheme();

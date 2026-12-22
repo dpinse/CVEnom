@@ -13,6 +13,7 @@ import type {
   ActorDetail,
   ActorListOut,
   ActorQuery,
+  BriefOut,
   CountryActivity,
   CveDetail,
   CveListOut,
@@ -27,7 +28,9 @@ import type {
   StoryListOut,
   StoryQuery,
   SummaryOut,
+  VendorOption,
   VolumeOut,
+  WatchItem,
 } from "./types";
 import { DEFAULT_RANGE, type RangeKey } from "./range";
 
@@ -46,6 +49,9 @@ export const qk = {
   indicators: (params: IndicatorQuery) => ["indicators", params] as const,
   actors: (params: ActorQuery) => ["actors", params] as const,
   actor: (id: string) => ["actor", id] as const,
+  brief: () => ["brief"] as const,
+  watchlist: () => ["watchlist"] as const,
+  vendors: (q: string) => ["vendors", q] as const,
   health: () => ["health"] as const,
   sessions: () => ["sessions"] as const,
   /** status only (enabled, remaining count): never the secret or the recovery codes */
@@ -321,5 +327,28 @@ export function useActor(id: string | undefined) {
     queryKey: qk.actor(id ?? ""),
     queryFn: ({ signal }) => api<ActorDetail>(`/actors/${encodeURIComponent(id ?? "")}`, { signal }),
     enabled: !!id,
+  });
+}
+
+export function useBrief() {
+  return useRead({
+    queryKey: qk.brief(),
+    queryFn: ({ signal }) => api<BriefOut>("/brief", { signal }),
+  });
+}
+
+export function useWatchlist() {
+  return useRead({
+    queryKey: qk.watchlist(),
+    queryFn: ({ signal }) => api<WatchItem[]>("/watchlist", { signal }),
+  });
+}
+
+/** Vendors matching `q`, the largest first; an empty `q` lists the most common ones. */
+export function useVendors(q: string) {
+  return useRead({
+    queryKey: qk.vendors(q),
+    queryFn: ({ signal }) => api<VendorOption[]>(listPath("/vendors", { q }), { signal }),
+    placeholderData: keepPreviousData,
   });
 }

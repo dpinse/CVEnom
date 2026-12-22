@@ -92,6 +92,14 @@ test("axe: no serious or critical violations on the threat page", async ({ page 
   expect(await serious(page)).toEqual([]);
 });
 
+for (const width of [1280, 393])
+  test(`axe: no serious or critical violations on /brief at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 852 });
+    await page.goto("/brief");
+    await expect(page.getByTestId("brief-row").first()).toBeVisible();
+    expect(await serious(page)).toEqual([]);
+  });
+
 test("the threat page shows the H1 and the status line", async ({ page }) => {
   await page.goto(`/threats/${CVE_ID}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Acme Gateway auth bypass");

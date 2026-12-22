@@ -1,0 +1,101 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { afterEach, describe, expect, test } from "vitest";
+import type { BriefItem, BriefOut } from "../lib/types";
+import { guest, item, member, renderAt, server, setupMsw, signIn } from "../test/shell";
+import Brief from "./Brief";
+
+setupMsw();
+afterEach(cleanup);
+
+const none = { total: 0, items: [] };
+const row = (o: Partial<BriefItem>): BriefItem => ({ ...item(), kev_due: null, reasons: [], follows: [], ...o });
+const brief = (o: Partial<BriefOut> = {}): BriefOut => ({
+  since: "2026-12-21T18:00:00Z",
+  generated_at: "2026-12-22T18:00:00Z",
+  watching: 0,
+  vendors: none,
+  exploited: none,
+  exploits: none,
+  due: none,
+  stories: [],
+  ...o,
+});
+const serve = (b: BriefOut) => server.use(http.get("http://localhost/api/brief", () => HttpResponse.json(b)));
+
+describe("Brief", () => {
+  test("a followed vendor's change says what happened and why it is shown", async () => {
+    signIn(member);
+    const at = new Date(Date.now() - 2 * 3600_000).toISOString();
+    serve(
+      brief({
+        watching: 1,
+        vendors: {
+          total: 30,
+          items: [
+            row({
+              follows: ["Microsoft"],
+              reasons: [
+                { kind: "kev_added", source: "CISA KEV", at },
+                { kind: "kev_added", source: "VulnCheck KEV", at },
+                { kind: "poc_published", source: "Metasploit", at },
+              ],
+            }),
+          ],
+        },
+      }),
+    );
+    renderAt(<Brief />, "/brief");
+    const link = await screen.findByTestId("brief-row");
+    expect(link).toHaveAttribute("href", "/threats/CVE-2026-0001");
+    expect(link).toHaveTextContent(
+      "Added to CISA KEV · Public exploit published (Metasploit) 2 hours ago · You follow Microsoft",
+    );
+    expect(link).not.toHaveTextContent("VulnCheck");
+    expect(screen.getByText("1 of 30")).toBeInTheDocument();
+  });
+
+  test("Mark as read sends the time of the brief on screen, then reloads it", async () => {
+    signIn(member);
+    serve(brief());
+    let sent: unknown;
+    server.use(
+      http.post("http://localhost/api/brief/seen", async ({ request }) => {
+        sent = await request.json();
+        serve(brief({ since: "2026-12-22T18:00:00Z" }));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderAt(<Brief />, "/brief");
+    fireEvent.click(await screen.findByRole("button", { name: "Mark as read" }));
+    expect(await screen.findByText(/Tue.* 22 Dec.* 18:00 UTC/)).toBeInTheDocument();
+    expect(sent).toEqual({ until: "2026-12-22T18:00:00Z" });
+  });
+
+  test("a guest gets the general sections and a sign-in hint, no read marker", async () => {
+    guest();
+    serve(brief({ due: { total: 1, items: [row({ kev_due: "2026-12-24" })] } }));
+    renderAt(<Brief />, "/brief");
+    expect(await screen.findByText(/Patch by Thu.* 24 Dec/)).toBeInTheDocument();
+    expect(screen.getByText(/Sign in to follow the vendors/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull();
+  });
+
+  test("a story opens in the drawer and shows its coverage; a failed load says so", async () => {
+    guest();
+    const url = "https://news.test/a?b=1&c=2";
+    serve(
+      brief({
+        stories: [{ title: "A &amp; B", summary: "", url, source: "News", published: "", cve_ids: [], coverage: 4 }],
+      }),
+    );
+    renderAt(<Brief />, "/brief");
+    const link = await screen.findByRole("link", { name: /A & B/ });
+    expect(new URLSearchParams(link.getAttribute("href")!.split("?")[1]).get("story")).toBe(url);
+    expect(within(link).getByText(/4 stories on this flaw/)).toBeInTheDocument();
+    cleanup();
+    server.use(http.get("http://localhost/api/brief", () => new HttpResponse(null, { status: 404 })));
+    renderAt(<Brief />, "/brief");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Could not load the brief"));
+  });
+});

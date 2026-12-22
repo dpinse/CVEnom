@@ -17,6 +17,7 @@ from cvenom.collectors.base import (
 from cvenom.collectors.seenstate import track_new
 from cvenom.config import get_settings
 from cvenom.schemas import NormalizedCve
+from cvenom.vendors import keys_for
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ class KevCollector(Collector):
                         kev_added=date.fromisoformat(rec["dateAdded"]),
                         kev_source="cisa",
                         affected=[f"{rec['vendorProject']} {rec['product']}"],
+                        vendor_keys=keys_for(rec["vendorProject"], rec["product"]),
                         kev_name=str_or_none(rec.get("vulnerabilityName")),
                         kev_action=str_or_none(rec.get("requiredAction")),
                         kev_due=parse_iso_date(rec.get("dueDate")),

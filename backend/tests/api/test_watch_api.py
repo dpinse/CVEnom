@@ -1,0 +1,134 @@
+"""Vendor watchlist and the daily brief."""
+
+from datetime import timedelta
+
+import pytest
+from test_read_api import NOW, bearer, client, cve, get, make_app, mk_user, secrets_key, story  # noqa: F401
+
+from cvenom.api import routes_watch
+from cvenom.auth.passwords import hash_password
+from cvenom.models import CveEvent, User, WatchItem
+
+
+def ms(db, n, **kw):
+    kw.setdefault("vendor_keys", ["microsoft", "microsoft:windows server 2019"])
+    return cve(db, f"CVE-2026-{n:04}", **kw)
+
+
+def event(db, c, kind, *, learned, occurred=None, source="CISA KEV"):
+    db.add(CveEvent(cve_id=c.cve_id, kind=kind, source=source, occurred_at=occurred or learned, created_at=learned))
+    db.flush()
+
+
+def ids(section):
+    return [i["cve_id"] for i in section["items"]]
+
+
+@pytest.fixture
+async def me(db_session):
+    user = mk_user(db_session)
+    headers, _ = bearer(db_session, user)
+    async with client(make_app(db_session)) as c:
+        c.headers.update(headers)
+        c.user = user
+        yield c
+
+
+async def test_guests_have_no_watchlist_but_can_read_the_brief(db_session):
+    for path in ("/api/watchlist", "/api/vendors", "/api/cves?mine=1"):
+        assert (await get(db_session, path)).status_code == 401
+    r = await get(db_session, "/api/brief")
+    assert r.status_code == 200 and r.json()["watching"] == 0
+    assert (await get(db_session, "/api/brief", public_read=False)).status_code == 401
+
+
+async def test_follow_list_and_unfollow(db_session, me):
+    ms(db_session, 1, kev=True, kev_added=NOW.date(), kev_due=NOW.date(), affected=["Microsoft Windows"])
+    ms(db_session, 2, published=NOW - timedelta(days=2), vendor_keys=["microsoft"], summary="Flaw in Windows Kernel")
+    ms(db_session, 3, published=NOW - timedelta(days=2), vendor_keys=["microsoft", "microsoft:edge"])
+    found = (await me.get("/api/vendors?q=micro")).json()
+    assert found == [{"vendor": "microsoft", "label": "Microsoft", "cves": 3}]
+
+    r = await me.post("/api/watchlist", json={"vendor": "Microsoft", "product": "Windows"})
+    assert r.status_code == 201
+    item = r.json()
+    assert (item["label"], item["product"]) == ("Microsoft", "windows")
+    # the listed product, and a new CVE that only its summary ties to the product; not Edge
+    assert (item["exploited"], item["new"], item["due"], item["exploits"]) == (1, 1, 1, 0)
+    mine = (await me.get("/api/cves?mine=1")).json()["items"]
+    assert {i["cve_id"] for i in mine} == {"CVE-2026-0001", "CVE-2026-0002"}
+    link = (await me.get("/api/cves?vendor=microsoft&product=windows&status=exploited&added=month")).json()
+    assert link["total"] == item["exploited"]
+
+    assert (await me.post("/api/watchlist", json={"vendor": "microsoft", "product": "windows"})).status_code == 409
+    assert (await me.post("/api/watchlist", json={"vendor": "micros0ft"})).status_code == 404
+    assert (await me.post("/api/watchlist", json={"vendor": "microsoft", "product": "!!"})).status_code == 422
+    assert (await me.delete(f"/api/watchlist/{item['id']}")).status_code == 204
+    assert (await me.get("/api/watchlist")).json() == []
+    assert (await me.get("/api/cves?mine=1")).json()["total"] == 0
+
+
+async def test_a_watchlist_is_private_and_capped(db_session, me, monkeypatch):
+    ms(db_session, 1)
+    other = User(email="o@example.com", password_hash=hash_password("correct horse battery"), role="admin", is_active=True)
+    db_session.add(other)
+    db_session.flush()
+    theirs = WatchItem(user_id=other.id, vendor="microsoft", label="Microsoft")
+    db_session.add(theirs)
+    db_session.flush()
+    assert (await me.get("/api/watchlist")).json() == []
+    assert (await me.delete(f"/api/watchlist/{theirs.id}")).status_code == 404
+    monkeypatch.setattr(routes_watch, "MAX_WATCH_ITEMS", 0)
+    r = await me.post("/api/watchlist", json={"vendor": "microsoft"})
+    assert (r.status_code, r.json()) == (409, {"error": "watchlist_full"})
+
+
+async def test_brief_puts_followed_vendors_first_and_says_why(db_session, me):
+    hour = NOW - timedelta(hours=1)
+    kev = ms(db_session, 1, kev=True, kev_added=NOW.date())
+    event(db_session, kev, "kev_added", learned=hour, occurred=NOW - timedelta(hours=20))
+    # published days ago, scored just now: still news
+    ms(db_session, 2, published=NOW - timedelta(days=5), cvss=9.8, scored_at=hour)
+    ms(db_session, 3, published=NOW - timedelta(days=5), cvss=9.8, scored_at=NOW - timedelta(days=4))
+    # an old listing that a feed only imported today is not news
+    old = ms(db_session, 4, kev=True)
+    event(db_session, old, "kev_added", learned=hour, occurred=NOW - timedelta(days=900))
+    other = cve(db_session, "CVE-2026-0009", vendor_keys=["cisco"], kev=True, kev_added=NOW.date())
+    event(db_session, other, "kev_added", learned=hour)
+
+    guest = (await get(db_session, "/api/brief")).json()
+    assert set(ids(guest["exploited"])) == {"CVE-2026-0001", "CVE-2026-0009"}
+
+    await me.post("/api/watchlist", json={"vendor": "microsoft"})
+    b = (await me.get("/api/brief")).json()
+    assert ids(b["vendors"]) == ["CVE-2026-0001", "CVE-2026-0002"]
+    assert ids(b["exploited"]) == ["CVE-2026-0009"]
+    first, second = b["vendors"]["items"]
+    assert [x["kind"] for x in first["reasons"]] == ["kev_added"] and first["follows"] == ["microsoft"]
+    assert [x["kind"] for x in second["reasons"]] == ["scored"]
+
+
+async def test_marking_read_hides_only_what_the_brief_showed(db_session, me):
+    c = cve(db_session, "CVE-2026-0001", kev=True, kev_added=NOW.date())
+    event(db_session, c, "kev_added", learned=NOW - timedelta(hours=1))
+    b = (await me.get("/api/brief")).json()
+    assert ids(b["exploited"]) == ["CVE-2026-0001"]
+    # arrives after the brief was built, before the click
+    late = cve(db_session, "CVE-2026-0002", kev=True, kev_added=NOW.date())
+    event(db_session, late, "kev_added", learned=NOW + timedelta(minutes=5))
+    assert (await me.post("/api/brief/seen", json={"until": b["generated_at"]})).status_code == 204
+    assert ids((await me.get("/api/brief")).json()["exploited"]) == ["CVE-2026-0002"]
+    # an older tab cannot move the marker back, nor a wrong clock push it into the future
+    await me.post("/api/brief/seen", json={"until": (NOW - timedelta(days=3)).isoformat()})
+    assert me.user.brief_seen_at > NOW - timedelta(minutes=5)
+    await me.post("/api/brief/seen", json={"until": "2099-01-01T00:00:00Z"})
+    assert me.user.brief_seen_at < NOW + timedelta(hours=1)
+
+
+async def test_brief_lists_a_much_covered_flaw_once(db_session):
+    cve(db_session, "CVE-2026-0001")
+    for n in range(3):
+        story(db_session, n, ["CVE-2026-0001"], published=NOW - timedelta(hours=n + 1), title=f"take {n}")
+    story(db_session, 9, published=NOW - timedelta(minutes=5), title="other")
+    got = [(s["title"], s["coverage"]) for s in (await get(db_session, "/api/brief")).json()["stories"]]
+    assert got == [("take 0", 3), ("other", 1)]

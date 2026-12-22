@@ -25,6 +25,8 @@ describe("navigation", () => {
     const nav = within(screen.getByRole("navigation", { name: "Main" }));
     expect(nav.getByRole("link", { name: "Threats" }).getAttribute("href")).toBe("/threats");
     expect(nav.getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("/?range=7d");
+    expect(nav.getByRole("link", { name: "Brief" }).getAttribute("href")).toBe("/brief");
+    expect(nav.queryByRole("link", { name: "Watchlist" })).toBeNull(); // signed-in only
   });
   test("on /threats the Threats link is current and the range control is hidden", async () => {
     handlers();

@@ -303,7 +303,58 @@ export interface CountryActivity {
   events: CountryEvent[] | null;
 }
 /** GET /cves (Threats search). Independent of the Dashboard range. */
+/** GET /vendors: a vendor seen in the data. */
+export interface VendorOption {
+  vendor: string;
+  label: string;
+  cves: number;
+}
+/** A followed vendor. Counts cover 30 days, except `due` (KEV deadline within 7 days). */
+export interface WatchItem {
+  id: number;
+  vendor: string;
+  /** "" follows everything from the vendor */
+  product: string;
+  label: string;
+  exploited: number;
+  exploits: number;
+  new: number;
+  due: number;
+}
+export interface BriefReason {
+  kind: "kev_added" | "poc_published" | "epss_crossed" | "scored";
+  source: string;
+  at: string;
+}
+export interface BriefItem extends CveItem {
+  kev_due: string | null;
+  /** what changed since the last read brief, i.e. why the row is here */
+  reasons: BriefReason[];
+  /** followed vendors this CVE belongs to */
+  follows: string[];
+}
+export interface BriefSection {
+  total: number;
+  items: BriefItem[];
+}
+export interface BriefOut {
+  since: string;
+  generated_at: string;
+  /** vendors followed; 0 for guests */
+  watching: number;
+  vendors: BriefSection;
+  exploited: BriefSection;
+  exploits: BriefSection;
+  due: BriefSection;
+  /** `coverage`: stories in the period about the same CVE */
+  stories: (LoudStory & { coverage: number })[];
+}
+
 export interface CveQuery {
+  /** only CVEs of the signed-in user's followed vendors */
+  mine?: boolean;
+  vendor?: string;
+  product?: string;
   q?: string;
   added?: AddedKey;
   /** comma list of exploited|likely|news (a union); empty = any */

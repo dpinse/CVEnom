@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from functools import lru_cache
 
 from sqlalchemy import Engine, create_engine
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from cvenom.config import get_settings
 from cvenom.models import Cve
 from cvenom.schemas import MAX_AFFECTED_VERSIONS, MAX_POCS, NormalizedCve
+from cvenom.vendors import derive_keys, merge_keys
 
 
 @lru_cache
@@ -80,8 +82,10 @@ def upsert_cve(session: Session, data: NormalizedCve) -> Cve:
     row = session.get(Cve, data.cve_id)
     if row is None:
         row = Cve(cve_id=data.cve_id, kev=False, poc_badge=False, affected=[], summary="",
-                  cwes=[], references=[], affected_versions=[], pocs=[])
+                  cwes=[], references=[], affected_versions=[], pocs=[], vendor_keys=[])
         session.add(row)
+    if row.cvss is None and data.cvss is not None:
+        row.scored_at = datetime.now(UTC)
     for field in _MERGE_FIELDS:
         value = getattr(data, field)
         if value is not None and value != "":
@@ -116,5 +120,8 @@ def upsert_cve(session: Session, data: NormalizedCve) -> Cve:
     row.poc_badge = bool(row.poc_badge) or data.poc_badge
     existing = list(row.affected or [])
     row.affected = existing + [a for a in dict.fromkeys(data.affected) if a not in existing]
+    keys = merge_keys(row.vendor_keys, {*data.vendor_keys, *derive_keys(row.affected_versions, row.references)})
+    if keys != row.vendor_keys:
+        row.vendor_keys = keys
     session.flush()
     return row

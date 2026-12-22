@@ -54,6 +54,21 @@ async function signedInAdmin(page: Page) {
       },
     ]),
   );
+  await page.route("**/api/vendors*", (r) => json(r, [{ vendor: "cisco", label: "Cisco", cves: 302 }]));
+  await page.route("**/api/watchlist", (r) =>
+    json(r, [
+      {
+        id: 1,
+        vendor: "paloaltonetworks",
+        product: "",
+        label: "Palo Alto Networks",
+        exploited: 1,
+        exploits: 1,
+        new: 12,
+        due: 0,
+      },
+    ]),
+  );
   await page.route("**/api/alerts/rules", (r) => json(r, []));
   await page.route("**/api/alerts/deliveries*", (r) =>
     json(r, {
@@ -101,6 +116,8 @@ const PAGES: [string, string, string][] = [
   ["dashboard", "/", "Exploited now"],
   ["threats", "/threats", "Threats"],
   ["threat page", `/threats/${CVE_ID}`, "Timeline"],
+  ["brief", "/brief", "Daily brief"],
+  ["watchlist", "/watchlist", "Watchlist"],
   ["users", "/admin/users", "Users"],
   ["invites", "/admin/invites", "Invites"],
   ["alert rules", "/admin/alerts", "Alert rules"],
@@ -124,4 +141,18 @@ test("phone width: the account menu opens on screen", async ({ page }) => {
   await page.getByRole("button", { name: /a\.very\.long\.admin/ }).click();
   await expect(page.getByRole("navigation", { name: "Account" })).toBeVisible();
   await expectFitsWidth(page);
+});
+
+test("phone width: the main nav is a tab bar at the bottom that covers no content", async ({ page }) => {
+  await signedInAdmin(page);
+  await page.goto("/brief");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link", { name: "Watchlist" })).toBeVisible();
+  const last = page.locator(".brief-list li").last();
+  await expect(last).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const bar = (await nav.boundingBox())!;
+  expect(Math.round(bar.y + bar.height)).toBe(852);
+  const row = (await last.boundingBox())!;
+  expect(row.y + row.height).toBeLessThanOrEqual(bar.y);
 });

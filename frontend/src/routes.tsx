@@ -9,6 +9,7 @@ import AcceptInvite from "./pages/AcceptInvite";
 import AdminAlerts from "./pages/AdminAlerts";
 import AdminInvites from "./pages/AdminInvites";
 import AdminUsers from "./pages/AdminUsers";
+import Brief from "./pages/Brief";
 import ChangePassword from "./pages/ChangePassword";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
@@ -16,6 +17,7 @@ import NotFound from "./pages/NotFound";
 import Sessions from "./pages/Sessions";
 import Threats from "./pages/Threats";
 import TwoFactor from "./pages/TwoFactor";
+import Watchlist from "./pages/Watchlist";
 
 // The threat page (and the CWE name map it pulls in) stay out of the initial bundle.
 const ThreatPage = lazy(() => import("./pages/ThreatPage"));
@@ -56,6 +58,7 @@ export function AppRoutes() {
       <Route element={<Shell />}>
         <Route element={<PublicOrUser />}>
           <Route index element={<Dashboard />} />
+          <Route path="brief" element={<Brief />} />
           <Route path="threats" element={<Threats />} />
           <Route
             path="threats/:cveId"
@@ -73,6 +76,7 @@ export function AppRoutes() {
         <Route path="invite" element={<AcceptInvite mode="invite" />} />
         <Route path="reset" element={<AcceptInvite mode="reset" />} />
         <Route element={<RequireUser />}>
+          <Route path="watchlist" element={<Watchlist />} />
           <Route path="account/sessions" element={<Sessions />} />
           <Route path="account/password" element={<ChangePassword />} />
           <Route path="account/two-factor" element={<TwoFactor />} />

@@ -38,9 +38,17 @@ export interface ThreatFilters {
   nopatch: boolean;
   sort: ThreatsSort;
   page: number;
+  /** Only CVEs of the vendors the user follows. */
+  mine: boolean;
+  /** Watchlist deep link: one vendor, optionally one of its products. */
+  vendor?: string;
+  product?: string;
   /** Volume chart drill-in: CVEs published on this UTC day (YYYY-MM-DD). */
   published?: string;
 }
+
+/** The API's length limit for a vendor or product name. */
+const MAX_VENDOR = 128;
 
 /** Every URL param the CVEs tab owns (the drawer selection params are not in this list). */
 export const FILTER_KEYS = [
@@ -55,6 +63,9 @@ export const FILTER_KEYS = [
   "sort",
   "page",
   "published",
+  "mine",
+  "vendor",
+  "product",
 ] as const;
 
 /** A real calendar day as YYYY-MM-DD, else undefined. */
@@ -71,6 +82,7 @@ export function parseThreatFilters(sp: URLSearchParams): ThreatFilters {
   const sevParam = new Set((sp.get("sev") ?? "").split(","));
   // Old links used status=critical, which is the Critical severity chip.
   if (statusParam.has("critical")) sevParam.add("crit");
+  const vendor = cleanQ(sp.get("vendor"))?.slice(0, MAX_VENDOR);
   return {
     q: cleanQ(sp.get("q")),
     added: parseAdded(sp.get("added")),
@@ -83,6 +95,9 @@ export function parseThreatFilters(sp: URLSearchParams): ThreatFilters {
     sort: SORTS.some((s) => s.key === sort) ? (sort as ThreatsSort) : "newest",
     page: parsePage(sp.get("page")),
     published: parseDay(sp.get("published")),
+    mine: sp.get("mine") === "1",
+    vendor,
+    product: vendor && cleanQ(sp.get("product"))?.slice(0, MAX_VENDOR),
   };
 }
 
@@ -98,6 +113,9 @@ export function toCveQuery(f: ThreatFilters): CveQuery {
   if (f.poc) out.poc = true;
   if (f.nopatch) out.nopatch = true;
   if (f.sort !== "newest") out.sort = f.sort;
+  if (f.mine) out.mine = true;
+  if (f.vendor) out.vendor = f.vendor;
+  if (f.product) out.product = f.product;
   if (f.published) out.from = out.to = f.published;
   return out;
 }

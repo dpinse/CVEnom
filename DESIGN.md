@@ -243,7 +243,7 @@ Open columns, not panel cards: no fill or frame, a 1px `--line` hairline above e
 - **State:** numeric chips use mono and a severity-tinted border and text; KEV and PoC chips use live and sev-high; linked chips are scope-coloured and at least 24px tall.
 
 ### Navigation
-Top bar: logo mark and wordmark, text nav (13px muted; hover ink; current page ink with a 2px scope underline), then the range control, a live-status dot, theme toggle and sign-in. The range control is a segmented group of mono buttons sharing one 6px-radius hairline frame.
+Top bar: logo mark and wordmark, text nav (13px muted; hover ink; current page ink with a 2px scope underline), then the range control, a live-status dot, theme toggle and sign-in. Up to 640px wide the text nav becomes a fixed bottom tab bar (20px line icon over an 11.5px label, 2px scope rule above the current tab). The range control is a segmented group of mono buttons sharing one 6px-radius hairline frame.
 
 ### Side Column (Active Warnings / Top Countries)
 A segmented switch (Warnings | Countries, Public Sans) heads the column beside the map; Warnings is the default.

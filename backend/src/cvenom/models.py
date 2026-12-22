@@ -17,7 +17,7 @@ from sqlalchemy import (
     text,
     func,
 )
-from sqlalchemy.dialects.postgresql import CIDR, JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, CIDR, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, validates
 
 
@@ -58,11 +58,16 @@ class Cve(Base):
     affected_versions: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     # Public PoC links [{url, source}] (migration 0012); each source replaces only its own.
     pocs: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    # "vendor" and "vendor:product" keys (migration 0019); see cvenom.vendors.
+    vendor_keys: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")
+    # When a CVSS score first arrived, often days after publication (NULL: before migration 0019).
+    scored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
     __table_args__ = (
+        Index("ix_cve_vendor_keys", "vendor_keys", postgresql_using="gin"),
         Index("ix_cve_published_brin", "published", postgresql_using="brin"),
         Index("ix_cve_kev_added", "kev_added", postgresql_where=text("kev")),
         # Search's pg_trgm GIN indexes live only in migrations 0017-0018 (create_all has no pg_trgm).
@@ -235,6 +240,8 @@ class User(Base):
     mfa_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Last accepted TOTP time step: that step and every earlier one are rejected (replay).
     mfa_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    # The daily brief covers what changed after this ("Mark as read").
+    brief_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         CheckConstraint("role in ('admin','member')", name="ck_app_user_role"),
@@ -244,6 +251,26 @@ class User(Base):
     @validates("email")
     def _normalize_email(self, key, value):
         return value.strip().lower() if isinstance(value, str) else value
+
+
+class WatchItem(Base):
+    """A vendor (optionally one product) a user follows; private to that user (migration 0019)."""
+
+    __tablename__ = "watch_item"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    # Normalised keys (cvenom.vendors); product "" follows everything from the vendor.
+    vendor: Mapped[str] = mapped_column(String(128))
+    product: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    label: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "vendor", "product", name="uq_watch_item_user_vendor_product"),
+    )
 
 
 class Invite(Base):
