@@ -40,11 +40,12 @@ export type { ThreatFilters };
 /** Every param either tab owns; switching tabs clears them (the cve / story / country selection survives). */
 const TAB_PARAMS = [...new Set<string>([...FILTER_KEYS, ...STORY_FILTER_KEYS, ...INTEL_FILTER_KEYS, "tab"])];
 
-type Tab = "cves" | "news" | "advisories" | "ransomware" | "actors" | "indicators";
+type Tab = "cves" | "news" | "advisories" | "breaches" | "ransomware" | "actors" | "indicators";
 const TABS: { key: Tab; label: string }[] = [
   { key: "cves", label: "CVEs" },
   { key: "news", label: "News" },
   { key: "advisories", label: "Advisories" },
+  { key: "breaches", label: "Breaches" },
   { key: "ransomware", label: "Ransomware" },
   { key: "actors", label: "Actors" },
   { key: "indicators", label: "Indicators" },
@@ -53,6 +54,7 @@ const PANELS: Record<Tab, () => ReactNode> = {
   cves: () => <ThreatsCves />,
   news: () => <ThreatsNews />,
   advisories: () => <ThreatsNews kind="advisory" />,
+  breaches: () => <ThreatsNews kind="breach" />,
   ransomware: () => <ThreatsRansomware />,
   actors: () => <ThreatsActors />,
   indicators: () => <ThreatsIndicators />,
@@ -118,7 +120,7 @@ function ThreatsCves() {
   // Guests follow nothing: a shared ?mine=1 link shows them the unfiltered list.
   const filters = useMemo(() => {
     const f = parseThreatFilters(sp);
-    return user ? f : { ...f, mine: false };
+    return user ? f : { ...f, mine: false, software: undefined };
   }, [sp, user]);
   const { page } = filters;
 
@@ -192,6 +194,8 @@ function ThreatsCves() {
   const active: { label: string; remove: Patch }[] = [];
   if (filters.excludeKev) active.push({ label: "Not in KEV", remove: { exclude_kev: undefined } });
   if (filters.due) active.push({ label: "KEV due within 7 days", remove: { due: undefined } });
+  if (filters.software)
+    active.push({ label: "Affects, or may affect, one of your products", remove: { software: undefined } });
   if (filters.vendor)
     active.push({
       label: `Vendor: ${filters.vendor}${filters.product ? `, ${filters.product}` : ""}`,
@@ -246,7 +250,7 @@ function ThreatsCves() {
                 aria-pressed={filters.mine}
                 onClick={() => update({ mine: filters.mine ? undefined : "1" }, true)}
               >
-                My vendors
+                My vendors and software
               </button>
             </div>
           )}
@@ -423,8 +427,8 @@ export default function Threats() {
     <section className="page gutter search">
       <h1>Threats</h1>
       <p className="tsub">
-        Every CVE, news story, advisory and ransomware report CVEnom has recorded, plus the threat actors named in them
-        and indicators from threat feeds.
+        Every CVE, news story, advisory, data breach and ransomware report CVEnom has recorded, plus the threat actors
+        named in them and indicators from threat feeds.
       </p>
       <div className="htabs" role="tablist" aria-label="Threats">
         {TABS.map((t, i) => (

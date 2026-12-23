@@ -14,7 +14,7 @@ from cvenom.alerts.sinks import SinkError
 from cvenom.config import get_settings
 from cvenom.models import Cve, User
 from cvenom.readmodels import product_label
-from cvenom.schemas import ADVISORY_SOURCES
+from cvenom.schemas import NOT_NEWS
 from cvenom.watch import build_brief
 
 log = logging.getLogger(__name__)
@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 SEND_WINDOW_H = 3
 LINE_MAX = 200
 # ransomware.live posts are never brief headlines (see api.routes_watch.brief).
-_NOT_NEWS = ADVISORY_SOURCES | {"ransomware.live"}
+_EXCLUDED = NOT_NEWS | {"ransomware.live"}
 
 
 def is_due(user: User, now: datetime) -> bool:
@@ -67,11 +67,11 @@ def render(data: dict, app_url: str | None) -> tuple[str, str] | None:
     """(subject, body), or None when nothing changed. Deadlines alone do not count: they repeat all week."""
     sections = data["sections"]
     mine, exploited = sections["vendors"]["total"], sections["exploited"]["total"]
-    if not (mine or exploited or sections["exploits"]["total"] or data["stories"]):
+    if not (mine or exploited or sections["exploits"]["total"] or data["stories"] or data["breaches"]):
         return None
     out = [f"What changed since {data['since']:%a %d %b, %H:%M} UTC", ""]
     for name, title in (
-        ("vendors", "YOUR VENDORS"), ("exploited", "NEWLY EXPLOITED"),
+        ("vendors", "YOUR VENDORS AND SOFTWARE"), ("exploited", "NEWLY EXPLOITED"),
         ("exploits", "NEW PUBLIC EXPLOITS"), ("due", "PATCH DEADLINES THIS WEEK"),
     ):
         s = sections[name]
@@ -84,16 +84,22 @@ def render(data: dict, app_url: str | None) -> tuple[str, str] | None:
             why: dict[str, str] = {}
             for r in data["reasons"][c.cve_id]:
                 why.setdefault(r["kind"], _reason(r, c))
+            runs = f"You run {', '.join(data['runs'][c.cve_id])}" if c.cve_id in data["runs"] else ""
             text = f"patch by {c.kev_due:%a %d %b}" if name == "due" else ", ".join(why.values())
-            out += cve_lines(c, text[:1].upper() + text[1:], app_url)
+            out += cve_lines(c, ". ".join(x for x in (text[:1].upper() + text[1:], runs) if x), app_url)
+    if data["breaches"]:
+        out += ["DATA BREACHES AT YOUR VENDORS (haveibeenpwned.com)", ""]
+        for s in data["breaches"]:
+            out += [one_line(s["title"]), f"  {s['url']}", ""]
     if data["stories"]:
         out += ["IN THE NEWS", ""]
         for s in data["stories"]:
-            out += [f"{one_line(s['title'])} ({one_line(s['source'])})", f"  {s['url']}", ""]
+            more = f", {s['coverage']} articles" if s["coverage"] > 1 else ""
+            out += [f"{one_line(s['title'])} ({one_line(s['source'])}{more})", f"  {s['url']}", ""]
     out += ["--", "You asked CVEnom for this email. Change the time or turn it off on the Brief page"
             + (f": {app_url}/brief" if app_url else ".")]
     if mine:
-        head = f"{mine} change{'s' if mine != 1 else ''} for your vendors"
+        head = f"{mine} change{'s' if mine != 1 else ''} for your vendors and software"
     elif exploited:
         head = f"{exploited} newly exploited"
     else:
@@ -116,7 +122,7 @@ def send_due(session_factory, now: datetime, send=send_text) -> dict:
                 if user is None or not is_due(user, now):
                     continue
                 to, before = user.email, user.brief_emailed_at
-                message = render(build_brief(session, user, now, _NOT_NEWS, email=True), settings.app_url)
+                message = render(build_brief(session, user, now, _EXCLUDED, email=True), settings.app_url)
                 user.brief_emailed_at = now
             if message is None:
                 continue

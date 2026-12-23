@@ -17,7 +17,7 @@ from cvenom.collectors.base import Collector, CollectorResult, _request, registe
 from cvenom.collectors.news import NewsFeedCollector
 from cvenom.config import get_settings
 from cvenom.extract import extract_cve_ids
-from cvenom.schemas import ADVISORY_SOURCES, NormalizedStory
+from cvenom.schemas import ADVISORY_SOURCES, NormalizedCve, NormalizedStory
 
 log = logging.getLogger(__name__)
 
@@ -34,10 +34,23 @@ _MARKDOWN = re.compile(r"[#*`]+")  # GHSA descriptions are Markdown: drop headin
 assert {GHSA_SOURCE, ICS_SOURCE} <= ADVISORY_SOURCES
 
 
-def _plain(text: str, limit: int = SUMMARY_CHARS) -> str:
+def plain(text: str, limit: int = SUMMARY_CHARS) -> str:
     """Tag-stripped, whitespace-collapsed, length-capped text (ingest sanitizes again)."""
     flat = " ".join(html.unescape(_TAG.sub(" ", text)).split())
     return flat if len(flat) <= limit else flat[: limit - 1].rstrip() + "…"
+
+
+def package_version(package: dict) -> dict | None:
+    """GitHub's ">= 1.0, < 1.2.3" as an affected version entry."""
+    bounds = dict(re.findall(r"(>=|<=|>|<|=)\s*([^\s,]+)", package.get("vulnerable") or ""))
+    if not bounds or not package.get("name") or not package.get("ecosystem"):
+        return None
+    exact = bounds.get("=")
+    return {
+        "ecosystem": package["ecosystem"], "product": package["name"],
+        "introduced": exact or bounds.get(">=") or bounds.get(">"),
+        "fixed": bounds.get("<"), "last_affected": exact or bounds.get("<="), "source": "GHSA",
+    }
 
 
 @register
@@ -78,6 +91,7 @@ class GithubAdvisoryCollector(Collector):
 
     def normalize(self, raw: list) -> CollectorResult:
         stories: list[NormalizedStory] = []
+        versions: dict[str, list[dict]] = {}
         for adv in raw:
             try:
                 if adv.get("withdrawn_at"):
@@ -98,7 +112,7 @@ class GithubAdvisoryCollector(Collector):
                         url=adv["html_url"],
                         source=GHSA_SOURCE,
                         title=adv["summary"],
-                        summary=_plain(_MARKDOWN.sub("", adv.get("description") or "")),
+                        summary=plain(_MARKDOWN.sub("", adv.get("description") or "")),
                         published=datetime.fromisoformat(adv["published_at"]),
                         cve_ids=[adv.get("cve_id"), *cves],
                         details={
@@ -109,9 +123,12 @@ class GithubAdvisoryCollector(Collector):
                         },
                     )
                 )
+                for cve_id in stories[-1].cve_ids:
+                    versions.setdefault(cve_id, []).extend(v for p in packages if (v := package_version(p)))
             except (ValidationError, ValueError, TypeError, KeyError, AttributeError) as exc:
                 log.warning("%s: skipping bad advisory: %s", self.name, exc)
-        return CollectorResult(stories=stories)
+        return CollectorResult(stories=stories, cves=[
+            NormalizedCve(cve_id=c, affected_versions=v) for c, v in versions.items() if v])
 
 
 @register
@@ -131,7 +148,7 @@ class CisaIcsCollector(NewsFeedCollector):
         result.stories = [
             s.model_copy(update={
                 "cve_ids": sorted(extract_cve_ids(s.summary)),
-                "summary": _plain(s.summary.replace("View CSAF", "", 1)),
+                "summary": plain(s.summary.replace("View CSAF", "", 1)),
                 "details": {"kind": "advisory"},
             })
             for s in result.stories

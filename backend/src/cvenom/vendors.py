@@ -106,6 +106,26 @@ def keys_for(vendor: object, product: object = None) -> list[str]:
     return [v, f"{v}:{p}"] if p else [v]
 
 
+# One spelling per package ecosystem across OSV, GitHub and package URLs.
+_ECOSYSTEMS = {
+    "cargo": "cratesio", "composer": "packagist", "gem": "rubygems", "golang": "go", "pip": "pypi", "rust": "cratesio",
+}
+
+
+def ecosystem_key(name: str) -> str:
+    key = vendor_key(name)
+    return _ECOSYSTEMS.get(key, key)
+
+
+def version_entry_key(entry: dict) -> str | None:
+    """The "vendor:product" (or "ecosystem:package") an affected version entry is about."""
+    vendor, ecosystem, product = entry.get("vendor"), entry.get("ecosystem"), entry.get("product")
+    if not isinstance(product, str) or not (p := product_key(product)):
+        return None
+    owner = vendor_key(vendor) if isinstance(vendor, str) else ecosystem_key(ecosystem) if isinstance(ecosystem, str) else ""
+    return f"{owner}:{p}" if owner else None
+
+
 def _host_keys(url: object) -> list[str]:
     try:
         host = (urlsplit(html.unescape(str(url))).hostname or "").lower()
@@ -121,14 +141,17 @@ def _host_keys(url: object) -> list[str]:
 def derive_keys(affected_versions: Iterable | None, references: Iterable | None) -> set[str]:
     """Keys from NVD's product entries or, while NVD has not listed any, from the vendor's own advisory links."""
     out: set[str] = set()
+    packages: set[str] = set()  # no bare "npm": an ecosystem is not a vendor to follow
     for v in affected_versions or []:
         if isinstance(v, dict):
             out.update(keys_for(v.get("vendor"), v.get("product")))
+            if not v.get("vendor") and (key := version_entry_key(v)):
+                packages.add(key)
     if not out:
         for ref in references or []:
             if isinstance(ref, dict):
                 out.update(_host_keys(ref.get("url")))
-    return out
+    return out | packages
 
 
 def merge_keys(existing: Iterable[str] | None, new: Iterable[str]) -> list[str]:

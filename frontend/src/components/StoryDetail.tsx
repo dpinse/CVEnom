@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { ApiError } from "../lib/api";
 import { useStory } from "../lib/queries";
 import { relTime } from "../lib/relTime";
@@ -5,6 +6,7 @@ import { CVE_ID_RE, useSelection } from "../lib/selection";
 import { decodeEntities, ExternalLink, LinkRemoved, safeHref, Text } from "../lib/text";
 import type { StoryDetailOut } from "../lib/types";
 import { useNow } from "../lib/useNow";
+import { BreachCredit, isBreachSource } from "./BreachCredit";
 import { countryName, isIso2 } from "./geoSummary";
 import { isRansomwareSource, RansomwareCredit } from "./RansomwareCredit";
 
@@ -75,11 +77,42 @@ function RansomDetails({ details }: { details: Record<string, unknown> }) {
   );
 }
 
+/** What was exposed, from Have I Been Pwned. Entity-escaped text, like every stored detail. */
+function BreachDetails({ details }: { details: Record<string, unknown> }) {
+  const data = Array.isArray(details.data) ? details.data.filter((d): d is string => typeof d === "string") : [];
+  const rows: [string, string][] = [
+    ["Company", str(details.name)],
+    ["Website", str(details.domain)],
+    ["Breach date", str(details.breach_date)],
+    ["Accounts", typeof details.accounts === "number" ? details.accounts.toLocaleString("en-US") : ""],
+    ["Exposed", data.join(", ")],
+    ["Verified", details.verified === false ? "No, the breach is unconfirmed" : ""],
+  ];
+  return (
+    <div>
+      <div className="seclabel">Details</div>
+      <dl className="kv">
+        {rows
+          .filter(([, v]) => v !== "")
+          .map(([k, v]) => (
+            <div key={k} className="kv-row">
+              <dt>{k}</dt>
+              <dd>
+                <Text value={v} />
+              </dd>
+            </div>
+          ))}
+      </dl>
+    </div>
+  );
+}
+
 function StoryBody({ story }: { story: StoryDetailOut }) {
   const { select } = useSelection();
   const now = useNow();
   const ids = story.cve_ids ?? [];
   const ransom = isRansomwareSource(story.source);
+  const breach = isBreachSource(story.source);
   return (
     <>
       <h3 className="dstory-title">
@@ -90,8 +123,10 @@ function StoryBody({ story }: { story: StoryDetailOut }) {
           <Text value={story.source} /> · {relTime(story.published, now)}
         </span>
         {ransom && <RansomwareCredit />}
+        {breach && <BreachCredit />}
       </div>
       {ransom && story.details && typeof story.details === "object" && <RansomDetails details={story.details} />}
+      {breach && story.details && typeof story.details === "object" && <BreachDetails details={story.details} />}
       {story.summary ? (
         <div>
           <div className="seclabel">What happened</div>
@@ -102,9 +137,16 @@ function StoryBody({ story }: { story: StoryDetailOut }) {
       ) : null}
       <p className="sum">
         <ExternalLink href={story.url} className="dlink">
-          {ransom ? "View on ransomware.live" : "Open article"}
+          {ransom ? "View on ransomware.live" : breach ? "View on Have I Been Pwned" : "Open article"}
         </ExternalLink>
       </p>
+      {!ransom && (
+        <p className="sum">
+          <Link className="dlink" to={`/story?${new URLSearchParams({ url: story.url })}`}>
+            All coverage and timeline
+          </Link>
+        </p>
+      )}
       <div>
         <div className="seclabel">Linked CVEs</div>
         <div className="chips">

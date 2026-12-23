@@ -36,10 +36,12 @@ from cvenom.readmodels import (
 )
 from cvenom.ranges import DEFAULT_RANGE, RANGE_DAYS, RangeKey, range_start
 from cvenom.intel import actors_for_cve
-from cvenom.schemas import ADVISORY_SOURCES, CVE_ID_RE, AffectedVersion, validate_http_url
+from cvenom.schemas import ADVISORY_SOURCES, BREACH_SOURCES, NOT_NEWS, CVE_ID_RE, AffectedVersion, validate_http_url
 from cvenom.scoring import Lane
+from cvenom.incidents import story_coverage
+from cvenom.software import software_items, software_matches
 from cvenom.vendors import product_key, vendor_key, vendor_pred
-from cvenom.watch import watch_items, watched
+from cvenom.watch import user_concerns
 
 from .deps import (
     RESTRICTED_SOURCES,
@@ -64,6 +66,7 @@ from .schemas_api import (
     LoudStory,
     PocOut,
     RelatedCve,
+    CoverageOut,
     StoryDetailOut,
     StoryListOut,
     StoryRef,
@@ -167,7 +170,7 @@ def lanes(
 ) -> dict:
     hidden = restricted_sources(user)  # signed-in requests bypass the response cache
     # Advisories link CVEs but are not news: they never make a CVE Loud.
-    views = lane_views(session, _now(), range_, hidden | ADVISORY_SOURCES)
+    views = lane_views(session, _now(), range_, hidden | NOT_NEWS)
     capped = {lane: v[:limit] for lane, v in views.items()}
     ids = list({v.cve_id for vs in capped.values() for v in vs})
     rows: dict[str, Cve] = {}
@@ -217,7 +220,7 @@ def _legacy_conds(
     if lane is not None:
         members = [
             v.cve_id
-            for v in lane_views(session, _now(), exclude_sources=hidden | ADVISORY_SOURCES)[lane]
+            for v in lane_views(session, _now(), exclude_sources=hidden | NOT_NEWS)[lane]
         ]
         conds.append(Cve.cve_id == any_(literal(members, ARRAY(String))))
     return conds
@@ -244,6 +247,7 @@ def search_cves(
     vendor: Annotated[str | None, Query(max_length=128)] = None,
     product: Annotated[str | None, Query(max_length=128)] = None,
     mine: bool = False,
+    software: Annotated[int | None, Query(ge=1, le=2**31 - 1)] = None,
     sort: SortKey | None = None,
     page: Annotated[int, Query(ge=1, le=10000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
@@ -255,11 +259,17 @@ def search_cves(
     sev_keys = _parse_csv(sev, SEV_KEYS)
     status_keys = tuple(k for k in _parse_csv(status, STATUS_KEYS) if k != "all")
 
-    if mine and user is None:
+    if (mine or software is not None) and user is None:
         raise HTTPException(status_code=401, detail={"error": "unauthorized"})
-    vendor_conds = [watched(watch_items(session, user))] if mine else []
+    vendor_conds = [user_concerns(session, user)] if mine else []
     if vendor:
         vendor_conds.append(vendor_pred(vendor_key(vendor), product_key(product or "")))
+
+    if software is not None:
+        items = [i for i in software_items(session, user) if i.id == software]
+        if not items:
+            raise HTTPException(status_code=404, detail={"error": "not_found"})
+        vendor_conds.append(Cve.cve_id.in_(software_matches(session, items)))
 
     exact_id = None
     if q and CVE_ID_RE.fullmatch(q.strip().upper()):
@@ -277,7 +287,7 @@ def search_cves(
                 nopatch=nopatch,
                 due=due is not None,
                 q=q if with_q else None,
-                hidden=hidden | ADVISORY_SOURCES,
+                hidden=hidden | NOT_NEWS,
             ),
             *_legacy_conds(
                 session,
@@ -310,7 +320,7 @@ def search_cves(
         sort = "due"
     if sort == "due" and exact_id is None:  # soonest deadline first, KEV only
         conds += [Cve.kev.is_(True), Cve.kev_due.is_not(None)]
-    order = cve_search_order(now, sort, status=status_keys, hidden=hidden | ADVISORY_SOURCES)
+    order = cve_search_order(now, sort, status=status_keys, hidden=hidden | NOT_NEWS)
 
     total = session.scalar(select(func.count()).select_from(Cve).where(*conds)) or 0
     rows = session.scalars(
@@ -321,7 +331,7 @@ def search_cves(
         .offset((page - 1) * page_size)
     ).all()
     ids = [r.cve_id for r in rows]
-    counts = _recent_counts(session, ids, _loud_since(), hidden | ADVISORY_SOURCES)
+    counts = _recent_counts(session, ids, _loud_since(), hidden | NOT_NEWS)
     seen = last_seen_map(session, ids, hidden)
     return {
         "items": [_item(r, counts.get(r.cve_id, 0), seen.get(r.cve_id)) for r in rows],
@@ -428,7 +438,7 @@ def cve_detail(
         .order_by(GeoEvent.observed_at.desc(), GeoEvent.id.desc())
         .limit(100)
     ).all()
-    counts = _recent_counts(session, [cve_id], _loud_since(), hidden | ADVISORY_SOURCES)
+    counts = _recent_counts(session, [cve_id], _loud_since(), hidden | NOT_NEWS)
     seen = last_seen_map(session, [cve_id], hidden)
     events = session.execute(
         select(CveEvent.kind, CveEvent.occurred_at, CveEvent.source, CveEvent.detail)
@@ -470,6 +480,9 @@ def cve_detail(
         if isinstance(source, str) and source and url not in poc_urls:
             poc_urls.add(url)
             pocs.append(PocOut(url=url, source=source))
+    versions = c.affected_versions or []
+    if any(v.get("source") == "OSV" for v in versions):  # OSV republishes GitHub's entries
+        versions = [v for v in versions if v.get("source") != "GHSA"]
     return {
         **_item(c, counts.get(cve_id, 0), seen.get(cve_id)),
         "epss": c.epss,
@@ -490,7 +503,7 @@ def cve_detail(
         "events": [CveEventOut(**r._asdict()) for r in events],
         "affected_versions": [
             AffectedVersionOut.model_validate(v)
-            for v in (c.affected_versions or [])
+            for v in versions
             if _valid_version(v)
         ],
         "related": [RelatedCve(**r) for r in _related(session, c)],
@@ -560,7 +573,7 @@ def stories_loud(
 ) -> list[dict]:
     return loud_stories(
         session, _now(), limit=limit, rng=range_,
-        exclude_sources=restricted_sources(user) | ADVISORY_SOURCES,
+        exclude_sources=restricted_sources(user) | NOT_NEWS,
     )
 
 
@@ -569,7 +582,7 @@ def stories_search(
     q: Annotated[str | None, Query(max_length=200)] = None,
     source: Annotated[str | None, Query(max_length=64)] = None,  # legacy free-text match
     sources: Annotated[str | None, Query(max_length=1000)] = None,  # comma list of exact names
-    kind: Literal["news", "ransomware", "advisory"] = "news",
+    kind: Literal["news", "ransomware", "advisory", "breach"] = "news",
     from_: Annotated[date | None, Query(alias="from")] = None,
     to: date | None = None,
     added: AddedKey = "any",
@@ -586,10 +599,12 @@ def stories_search(
     if to is not None and to < date.max:
         end = datetime.combine(to + timedelta(days=1), time.min, tzinfo=UTC)
     hidden = restricted_sources(user)
-    # news excludes ransomware and advisory sources; ransomware/advisory keep only theirs. For
+    # news excludes the ransomware, advisory and breach sources; the other kinds keep only theirs. For
     # anonymous callers the restricted filter still applies in SQL, so kind=ransomware yields
     # no rows and a zero total.
-    only = {"ransomware": RESTRICTED_SOURCES, "advisory": ADVISORY_SOURCES}.get(kind, frozenset())
+    only = {
+        "ransomware": RESTRICTED_SOURCES, "advisory": ADVISORY_SOURCES, "breach": BREACH_SOURCES,
+    }.get(kind, frozenset())
     items, total, per_source = search_stories(
         session,
         q=q,
@@ -599,7 +614,7 @@ def stories_search(
         end=end,
         page=page,
         page_size=page_size,
-        exclude_sources=hidden if only else hidden | RESTRICTED_SOURCES | ADVISORY_SOURCES,
+        exclude_sources=hidden if only else hidden | RESTRICTED_SOURCES | NOT_NEWS,
         include_sources=only,
     )
     return {
@@ -615,5 +630,19 @@ def story_lookup(
 ):
     found = story_detail(session, url, restricted_sources(user))
     if found is None:  # missing and restricted-for-anonymous share one response
+        return JSONResponse({"error": "not_found"}, status_code=404)
+    return found
+
+
+@router.get("/coverage", response_model=CoverageOut)
+def coverage(
+    url: Annotated[str, Query(max_length=2048)],
+    session: Session = SessionDep,
+    user: User | None = Depends(current_user),  # gated by the router-level public_or_user
+):
+    """The story page: everything published about the same incident, and what happened to its CVEs."""
+    # Victim posts name companies, not incidents: never listed as coverage.
+    found = story_coverage(session, url, restricted_sources(user), RESTRICTED_SOURCES)
+    if found is None:
         return JSONResponse({"error": "not_found"}, status_code=404)
     return found

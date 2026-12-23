@@ -90,6 +90,6 @@ def test_failed_email_is_retried_with_later_news_then_given_up(db_session, facto
     assert [m[0] for m in mails] == ["b@example.com"] and counts == {"sent": 1, "failed": 1}
     exploited(db_session, 2)
     mails, _ = go(factory, NOW + timedelta(minutes=5), fail=("b@example.com",))
-    assert [(m[0], m[1]) for m in mails] == [("a@example.com", "[CVEnom] 2 newly exploited CVEs from your vendors")]
+    assert [(m[0], m[1]) for m in mails] == [("a@example.com", "[CVEnom] 2 newly exploited CVEs for your vendors and software")]
     assert go(factory, NOW + timedelta(hours=7))[0] == []  # too old to be an alert
     assert db_session.query(WatchAlert).filter(WatchAlert.sent_at.is_(None)).count() == 1

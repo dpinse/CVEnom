@@ -280,6 +280,25 @@ class WatchItem(Base):
     )
 
 
+class SoftwareItem(Base):
+    """A product (and version) a user runs; private to that user (migration 0022)."""
+
+    __tablename__ = "software_item"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    # Normalised keys (cvenom.vendors); for a package the vendor is its ecosystem. Version "" = any.
+    vendor: Mapped[str] = mapped_column(String(128))
+    product: Mapped[str] = mapped_column(String(128))
+    version: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    label: Mapped[str] = mapped_column(String(260))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "vendor", "product", "version", name="uq_software_item"),
+    )
+
+
 class WatchAlert(Base):
     """An exploited CVE to email a user about, once (migration 0021). ``sent_at`` NULL = waiting."""
 

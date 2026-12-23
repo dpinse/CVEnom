@@ -50,8 +50,8 @@ export const HEALTHY_MS = 10_000;
 /** Server `what` value -> query-key roots to invalidate. Unknown values are ignored. */
 const INVALIDATES = new Map<string, readonly string[]>(
   Object.entries({
-    lanes: ["lanes", "summary", "volume", "cve", "cves", "brief", "watchlist"],
-    stories: ["loud", "stories", "story", "lanes"],
+    lanes: ["lanes", "summary", "volume", "cve", "cves", "brief", "watchlist", "software"],
+    stories: ["loud", "stories", "story", "coverage", "lanes"],
     geo: ["geo"],
     indicators: ["indicators"],
     actors: ["actors", "actor", "cve"],

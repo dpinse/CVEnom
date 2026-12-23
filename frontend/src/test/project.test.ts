@@ -42,6 +42,7 @@ const ALLOWED: Allow[] = [
   { literal: "https://db-ip.com" },
   // ransomware.live attribution hyperlink (src/lib/credits.ts): an <a href> only, exact literal.
   { literal: "https://www.ransomware.live" },
+  { literal: "https://haveibeenpwned.com" }, // breach data attribution (src/lib/credits.ts), <a href> only
   // CVE drawer reference links (src/lib/refLinks.ts): each an <a href> prefix only, never fetched.
   { literal: "https://nvd.nist.gov/vuln/detail/" }, // NVD detail page, <a href> only
   { literal: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=" }, // CISA KEV catalog search, <a href> only

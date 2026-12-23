@@ -10,7 +10,14 @@ setupMsw();
 afterEach(cleanup);
 
 const none = { total: 0, items: [] };
-const row = (o: Partial<BriefItem>): BriefItem => ({ ...item(), kev_due: null, reasons: [], follows: [], ...o });
+const row = (o: Partial<BriefItem>): BriefItem => ({
+  ...item(),
+  kev_due: null,
+  reasons: [],
+  follows: [],
+  runs: [],
+  ...o,
+});
 const brief = (o: Partial<BriefOut> = {}): BriefOut => ({
   since: "2026-12-21T18:00:00Z",
   generated_at: "2026-12-22T18:00:00Z",
@@ -20,6 +27,7 @@ const brief = (o: Partial<BriefOut> = {}): BriefOut => ({
   exploits: none,
   due: none,
   stories: [],
+  breaches: [],
   ...o,
 });
 let email: BriefEmail = { hour: null, tz: "UTC", available: false };
@@ -41,6 +49,7 @@ describe("Brief", () => {
           items: [
             row({
               follows: ["Microsoft"],
+              runs: ["Microsoft Exchange 15.2"],
               reasons: [
                 { kind: "kev_added", source: "CISA KEV", at },
                 { kind: "kev_added", source: "VulnCheck KEV", at },
@@ -55,7 +64,7 @@ describe("Brief", () => {
     const link = await screen.findByTestId("brief-row");
     expect(link).toHaveAttribute("href", "/threats/CVE-2026-0001");
     expect(link).toHaveTextContent(
-      "Added to CISA KEV · Public exploit published (Metasploit) 2 hours ago · You follow Microsoft",
+      "Added to CISA KEV · Public exploit published (Metasploit) 2 hours ago · You follow Microsoft · You run Microsoft Exchange 15.2",
     );
     expect(link).not.toHaveTextContent("VulnCheck");
     expect(screen.getByText("1 of 30")).toBeInTheDocument();
@@ -110,18 +119,30 @@ describe("Brief", () => {
     expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull();
   });
 
-  test("a story opens in the drawer and shows its coverage; a failed load says so", async () => {
+  test("stories and breaches open their story page; a failed load says so", async () => {
     guest();
     const url = "https://news.test/a?b=1&c=2";
     serve(
       brief({
+        breaches: [
+          {
+            title: "Box data breach: 5 accounts",
+            summary: "",
+            url: "https://haveibeenpwned.com/Breach/Box",
+            source: "Have I Been Pwned",
+            published: "2026-12-21T18:00:00Z",
+            cve_ids: [],
+          },
+        ],
         stories: [{ title: "A &amp; B", summary: "", url, source: "News", published: "", cve_ids: [], coverage: 4 }],
       }),
     );
     renderAt(<Brief />, "/brief");
     const link = await screen.findByRole("link", { name: /A & B/ });
-    expect(new URLSearchParams(link.getAttribute("href")!.split("?")[1]).get("story")).toBe(url);
-    expect(within(link).getByText(/4 stories on this flaw/)).toBeInTheDocument();
+    expect(link.getAttribute("href")).toBe(`/story?${new URLSearchParams({ url })}`);
+    expect(screen.getByRole("link", { name: /Box data breach/ }).getAttribute("href")).toContain("/story?url=");
+    expect(screen.getByText(/CC BY 4.0/)).toBeInTheDocument();
+    expect(within(link).getByText(/4 articles/)).toBeInTheDocument();
     cleanup();
     server.use(http.get("http://localhost/api/brief", () => new HttpResponse(null, { status: 404 })));
     renderAt(<Brief />, "/brief");

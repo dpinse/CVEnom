@@ -14,6 +14,7 @@ import ChangePassword from "./pages/ChangePassword";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
 import NotFound from "./pages/NotFound";
+import StoryPage from "./pages/StoryPage";
 import Sessions from "./pages/Sessions";
 import Threats from "./pages/Threats";
 import TwoFactor from "./pages/TwoFactor";
@@ -59,6 +60,7 @@ export function AppRoutes() {
         <Route element={<PublicOrUser />}>
           <Route index element={<Dashboard />} />
           <Route path="brief" element={<Brief />} />
+          <Route path="story" element={<StoryPage />} />
           <Route path="threats" element={<Threats />} />
           <Route
             path="threats/:cveId"

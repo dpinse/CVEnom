@@ -619,6 +619,26 @@ def test_migrations_0017_0018_search_uses_trigram_indexes(scratch_url):
     command.upgrade(cfg, "head")
 
 
+def test_migration_0022_adds_package_keys_and_the_chain_reverses(scratch_url):
+    backend = Path(__file__).resolve().parents[1]
+    cfg = Config(str(backend / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend / "migrations"))
+    command.upgrade(cfg, "0021")
+    eng = create_engine(scratch_url)
+    try:
+        with eng.begin() as c:
+            c.execute(text(
+                "insert into cve (cve_id, vendor_keys, affected_versions) values ('CVE-2026-0001', '{acme}', "
+                "'[{\"source\": \"OSV\", \"ecosystem\": \"npm\", \"product\": \"lodash\", \"vendor\": null}]')"))
+        command.upgrade(cfg, "0022")
+        with eng.connect() as c:
+            assert c.scalar(text("select vendor_keys from cve")) == ["acme", "npm:lodash"]
+        command.downgrade(cfg, "0018")
+        command.upgrade(cfg, "head")
+    finally:
+        eng.dispose()
+
+
 def test_migration_0019_backfills_vendor_keys_and_round_trips(scratch_url):
     backend = Path(__file__).resolve().parents[1]
     cfg = Config(str(backend / "alembic.ini"))
