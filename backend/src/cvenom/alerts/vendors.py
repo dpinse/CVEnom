@@ -14,7 +14,7 @@ from cvenom.alerts.sinks import SinkError
 from cvenom.config import get_settings
 from cvenom.models import Cve, User, WatchAlert
 from cvenom.readmodels import product_label
-from cvenom.watch import watch_items, watched
+from cvenom.watch import user_concerns
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +28,7 @@ def queue_alerts(session, cve_ids: list[str], now: datetime) -> None:
         return
     for user in session.scalars(select(User).where(User.vendor_alerts, User.is_active)).all():
         hits = session.scalars(
-            select(Cve.cve_id).where(Cve.cve_id.in_(cve_ids), watched(watch_items(session, user)))
+            select(Cve.cve_id).where(Cve.cve_id.in_(cve_ids), user_concerns(session, user, cve_ids))
         ).all()
         if hits:
             session.execute(
@@ -39,10 +39,10 @@ def queue_alerts(session, cve_ids: list[str], now: datetime) -> None:
 
 def render(cves: list[Cve], app_url: str | None) -> tuple[str, str]:
     if len(cves) == 1:
-        subject = f"[CVEnom] Exploited: {one_line(product_label(cves[0])) or 'your vendor'}, {cves[0].cve_id}"
+        subject = f"[CVEnom] Exploited: {one_line(product_label(cves[0])) or 'a product you use'}, {cves[0].cve_id}"
     else:
-        subject = f"[CVEnom] {len(cves)} newly exploited CVEs from your vendors"
-    out = ["Known to be exploited, from vendors you follow:", ""]
+        subject = f"[CVEnom] {len(cves)} newly exploited CVEs for your vendors and software"
+    out = ["Known to be exploited, for vendors you follow or software you run:", ""]
     for c in cves:
         why = "Added to CISA KEV" if c.kev_source == "cisa" else "Added to VulnCheck KEV"
         if c.kev_due:

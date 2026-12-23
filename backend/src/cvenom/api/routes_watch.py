@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from cvenom.models import Cve, User, WatchItem
 from cvenom.readmodels import last_seen_map
-from cvenom.schemas import ADVISORY_SOURCES
+from cvenom.schemas import NOT_NEWS
 from cvenom.vendors import product_key, vendor_key, vendor_label, vendor_pred
 from cvenom.watch import build_brief, watch_counts, watch_items
 
@@ -128,10 +128,10 @@ def remove_watch(item_id: int, session: Session = SessionDep, user: User = Depen
 def brief(session: Session = SessionDep, user: User | None = Depends(current_user)) -> dict:
     now = datetime.now(UTC)
     # Ransomware victim posts are a feed of their own, hundreds a day: never brief headlines.
-    data = build_brief(session, user, now, ADVISORY_SOURCES | RESTRICTED_SOURCES)
+    data = build_brief(session, user, now, NOT_NEWS | RESTRICTED_SOURCES)
     hidden = restricted_sources(user)
     ids = list({c.cve_id for s in data["sections"].values() for c in s["rows"]})
-    counts = _recent_counts(session, ids, _loud_since(), hidden | ADVISORY_SOURCES)
+    counts = _recent_counts(session, ids, _loud_since(), hidden | NOT_NEWS)
     seen = last_seen_map(session, ids, hidden)
     labels = {w.vendor: w.label for w in data["items"]}
 
@@ -142,13 +142,15 @@ def brief(session: Session = SessionDep, user: User | None = Depends(current_use
             "kev_due": c.kev_due,
             "reasons": data["reasons"][c.cve_id],
             "follows": follows,
+            "runs": data["runs"].get(c.cve_id, []) if mine else [],
         }
 
     return {
         "since": data["since"],
         "generated_at": now,
-        "watching": len(data["items"]),
+        "watching": data["watching"],
         "stories": data["stories"],
+        "breaches": data["breaches"],
         **{
             name: {"total": s["total"], "items": [row(c, mine=name == "vendors") for c in s["rows"]]}
             for name, s in data["sections"].items()

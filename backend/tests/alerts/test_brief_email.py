@@ -85,10 +85,10 @@ def test_email_leads_with_followed_vendors_and_is_sent_once(db_session, run):
     kev(db_session, 2, hour, vendor_keys=["cisco"])
     [(to, subject, body)], counts = run()
     assert (to, counts) == ("u@example.com", {"sent": 1, "failed": 0})
-    assert subject == "[CVEnom] Daily brief: 1 change for your vendors"
+    assert subject == "[CVEnom] Daily brief: 1 change for your vendors and software"
     assert "CVE-2026-0001 - Citrix NetScaler - CVSS 9.8\n  Added to CISA KEV, rated 9.8 (CVSS)\n  a <b> NEWLY EXPLOITED\n" in body
     assert "https://cvenom.example.com/threats/CVE-2026-0001\n" in body
-    assert body.index("YOUR VENDORS (1)") < body.index("NEWLY EXPLOITED (1)") < body.index("CVE-2026-0002")
+    assert body.index("YOUR VENDORS AND SOFTWARE (1)") < body.index("NEWLY EXPLOITED (1)") < body.index("CVE-2026-0002")
     assert run(NOON + timedelta(minutes=10))[0] == []
     # reading the brief on the site is separate, and tomorrow's email does not repeat today's
     assert u.brief_seen_at is None

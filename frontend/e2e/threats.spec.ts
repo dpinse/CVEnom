@@ -100,6 +100,12 @@ for (const width of [1280, 393])
     expect(await serious(page)).toEqual([]);
   });
 
+test("axe: no serious or critical violations on the story page", async ({ page }) => {
+  await page.goto("/story?url=https%3A%2F%2Fnews.example%2F1");
+  await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
+  expect(await serious(page)).toEqual([]);
+});
+
 test("the threat page shows the H1 and the status line", async ({ page }) => {
   await page.goto(`/threats/${CVE_ID}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Acme Gateway auth bypass");

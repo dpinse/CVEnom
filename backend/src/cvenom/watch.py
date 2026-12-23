@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections import Counter
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, false, func, not_, or_, select, true
+from sqlalchemy import Text, and_, any_, cast, false, func, not_, or_, select, true
+from sqlalchemy.dialects.postgresql import ARRAY
 
+from cvenom.incidents import Coverage
 from cvenom.models import Cve, CveEvent, Story, User, WatchItem
 from cvenom.readmodels import (
     _story_dicts,
@@ -15,7 +16,9 @@ from cvenom.readmodels import (
     poc_since,
     priority_order,
 )
-from cvenom.vendors import vendor_pred
+from cvenom.schemas import BREACH_SOURCES
+from cvenom.software import Match, software_items, software_matches
+from cvenom.vendors import vendor_key, vendor_pred
 
 WATCH_DAYS = 30
 FIRST_BRIEF = timedelta(hours=24)
@@ -44,6 +47,15 @@ def watched(items: list[WatchItem]):
     whole = [i.vendor for i in items if not i.product]
     preds = [Cve.vendor_keys.overlap(whole)] if whole else []
     return or_(*preds, *(vendor_pred(i.vendor, i.product) for i in items if i.product))
+
+
+def concerns(items: list[WatchItem], software: dict[str, list[Match]]):
+    """CVEs of a followed vendor, or affecting software the user runs."""
+    return or_(watched(items), Cve.cve_id == any_(cast(list(software), ARRAY(Text)))) if software else watched(items)
+
+
+def user_concerns(session, user: User, ids: list[str] | None = None):
+    return concerns(watch_items(session, user), software_matches(session, software_items(session, user), ids))
 
 
 def watch_counts(session, item: WatchItem, now: datetime) -> dict:
@@ -99,8 +111,28 @@ def _reasons(session, ids: list[str], since: datetime) -> dict[str, list[dict]]:
     return out
 
 
+def _run_label(m: Match) -> str:
+    name = f"{m.item.label} {m.item.version}".strip()
+    return name if m.confirmed or not m.item.version else f"{name} (version not confirmed)"
+
+
+def _breaches(session, since: datetime, vendors: set[str]) -> list[dict]:
+    """New breaches at a followed vendor, by the breached company's name or its domain's."""
+    if not vendors:
+        return []
+    rows = session.scalars(select(Story).where(
+        Story.source.in_(BREACH_SOURCES), Story.created_at > since, Story.published > since - FIRST_BRIEF,
+    ).order_by(Story.published.desc())).all()
+
+    def keys(s: Story) -> set[str]:
+        d = s.details or {}
+        return {vendor_key(d.get("name") or ""), vendor_key(".".join((d.get("domain") or "").split(".")[-2:-1]))}
+
+    return _story_dicts(session, [s for s in rows if keys(s) & vendors])
+
+
 def _stories(session, since: datetime, exclude: frozenset[str]) -> list[dict]:
-    """Newest story per CVE set, most covered first: ten articles on one flaw are one line."""
+    """One line per incident, most covered first."""
     # By when we fetched it, as with events; a newly added feed's old articles are still not news.
     rows = session.scalars(
         select(Story).where(
@@ -108,18 +140,7 @@ def _stories(session, since: datetime, exclude: frozenset[str]) -> list[dict]:
         .order_by(Story.published.desc(), Story.id.desc()).limit(_STORY_SCAN)
     ).all()
     stories = _story_dicts(session, rows)
-    cover = Counter(c for s in stories for c in s["cve_ids"])
-    ranked = sorted(stories, key=lambda s: -max((cover[c] for c in s["cve_ids"]), default=1))
-    out: list[dict] = []
-    told: set[str] = set()
-    for s in ranked:
-        if told.intersection(s["cve_ids"]):
-            continue
-        told.update(s["cve_ids"])
-        out.append({**s, "coverage": max((cover[c] for c in s["cve_ids"]), default=1)})
-        if len(out) == STORY_LIMIT:
-            break
-    return out
+    return [{**stories[lead], "coverage": 1 + len(rest)} for lead, rest in Coverage(stories).groups()[:STORY_LIMIT]]
 
 
 def build_brief(
@@ -127,9 +148,10 @@ def build_brief(
 ) -> dict:
     """Sections of CVE rows; a CVE shown under the user's vendors is not repeated in the general ones."""
     since = brief_since(user, now, email=email)
-    items = watch_items(session, user)
-    mine = watched(items)
-    others = not_(mine) if items else true()
+    items, software = watch_items(session, user), software_items(session, user)
+    runs = software_matches(session, software)
+    mine = concerns(items, runs)
+    others = not_(mine) if items or runs else true()
     exploited, exploits = _event_since("kev_added", since), _event_since("poc_published", since)
     changed = or_(exploited, exploits, _event_since("epss_crossed", since), _scored_since(since))
 
@@ -142,13 +164,15 @@ def build_brief(
     sections = {
         # exploited first, then the usual priority order
         "vendors": section(VENDOR_LIMIT, mine, changed, order=(exploited.desc(), exploits.desc(), *priority_order(now)))
-        if items else empty,
+        if items or runs else empty,
         "exploited": section(SECTION_LIMIT, exploited, others),
         "exploits": section(SECTION_LIMIT, exploits, not_(exploited), others),
         "due": section(SECTION_LIMIT, kev_due_within(now), order=(Cve.kev_due, Cve.cve_id)),
     }
     ids = list({c.cve_id for s in sections.values() for c in s["rows"]})
     return {
-        "since": since, "items": items, "sections": sections,
+        "since": since, "items": items, "sections": sections, "watching": len(items) + len(software),
+        "runs": {i: [_run_label(m) for m in runs[i]] for i in ids if i in runs},
+        "breaches": _breaches(session, since, {i.vendor for i in (*items, *software)}),
         "reasons": _reasons(session, ids, since), "stories": _stories(session, since, exclude_stories),
     }

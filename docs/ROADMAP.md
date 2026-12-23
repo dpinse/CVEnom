@@ -8,12 +8,7 @@ The items below are proposals, not commitments. None of them is designed or buil
 
 ### 1. Breaches and personal watchlists
 Users choose what they care about, and the radar tells them when it shows up in a breach or in the news.
-- **Breach feed (generic):**
-  - Ingest the Have I Been Pwned breach catalog. This uses the free endpoint and needs no key.
-  - Each new breach becomes an item on the radar, showing the breached site, the breach and added dates, the account count and the data classes exposed.
-  - HIBP's breach data is CC BY 4.0, so attribution is required.
-  - Link these entries to the breach news the existing feeds already ingest, rather than duplicating them.
-- **Built so far:** a private vendor and product watchlist per user, and a daily brief that puts it first, on the site and as an optional daily email. Users can also be emailed as soon as a followed vendor's CVE is known to be exploited.
+- **Built so far:** a private vendor and product watchlist per user, and a daily brief that puts it first, on the site and as an optional daily email. Users can also be emailed as soon as a followed vendor's CVE is known to be exploited. Have I Been Pwned's breaches are listed under Threats, and one at a followed vendor shows in the brief (not yet as an instant email).
 - **Personal watch terms:** beyond vendors and products, each user defines terms such as domains or keywords.
   - New breaches whose domain matches, and news stories that mention or link to a watched term, alert that user through email or webhook.
   - Name matching needs care to avoid false positives. Short or common words such as "Box" or "Square" are the hard cases.
@@ -30,12 +25,12 @@ Users choose what they care about, and the radar tells them when it shows up in 
 
 Built so far: an indicator (IOC) store and lookup, GitHub and CISA ICS advisories, a threat-actor catalog linked to stories, and PoC-in-GitHub. These pieces were deferred:
 
-- **More vendor advisories.** Feeds checked and reachable in December 2026: Cisco PSIRT RSS (about 100 CVEs per feed), Fortinet PSIRT RSS, Palo Alto Networks RSS, CERT-FR (avis and alertes), CERT-EU, and BSI WID (its RSS names no CVE ids). They would be stored like the existing advisories, as stories outside Loud.
+- **More vendor advisories.** Cisco, Fortinet and Palo Alto Networks are built. Also checked and reachable in December 2026: CERT-FR (avis and alertes), CERT-EU, and BSI WID (its RSS names no CVE ids).
 - **MSRC "Exploitation Detected" flag.** NVD records already link the MSRC update guide, so a full MSRC collector adds little. The one new signal is Microsoft marking a CVE as exploited on Patch Tuesday, before KEV does. The CVRF API (`api.msrc.microsoft.com/cvrf/v3.0`) needs no key.
 - **Active-scanning signal.** GreyNoise's free API doesn't show scanning activity per CVE (`/v1/cve/{id}` returns only CVE details without a key), so it was skipped. Revisit with a paid key or another source.
 - **ATT&CK techniques per actor.** The actor catalog comes from the MISP galaxy, which has MITRE group ids but no techniques. The full ATT&CK STIX bundle is about 55 MB.
 - **OpenPhish.** Its community feed is free, but check its licence for commercial deployments before adding it.
-- **Match against a company's own software.** Upload an SBOM or a product/version list and mark the CVEs that affect it. This overlaps with personal watchlists, but matches exact products and versions instead of keywords.
+- **Match against a company's own software.** Built per user: a product and version list, or a CycloneDX SBOM. Not covered: SPDX files, Linux distribution packages, and one list shared by a team.
 - **Getting data out.** Read-only API tokens for scripts and SIEMs, STIX/TAXII or MISP export, an RSS feed per lane, and a weekly email digest.
 - **Actor name matching.** Matching is case-sensitive and whole-word. Single plain-word aliases (such as "Snake") and names shared by two actors are skipped to avoid false links. Revisit if real gaps show up.
 

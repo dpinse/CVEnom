@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import type { WatchItem } from "../lib/types";
+import type { SoftwareItem, WatchItem } from "../lib/types";
 import { member, renderAt, server, setupMsw, signIn } from "../test/shell";
 import Watchlist from "./Watchlist";
 
@@ -11,6 +11,7 @@ afterEach(cleanup);
 let rows: WatchItem[] = [];
 let posted: unknown[] = [];
 let followStatus = 201;
+let software: SoftwareItem[] = [];
 let alerts = { enabled: false, available: true };
 const ms: WatchItem = {
   id: 4,
@@ -24,6 +25,7 @@ const ms: WatchItem = {
 };
 beforeEach(() => {
   rows = [];
+  software = [];
   alerts = { enabled: false, available: true };
   posted = [];
   followStatus = 201;
@@ -34,6 +36,7 @@ beforeEach(() => {
       alerts = { ...alerts, ...((await request.json()) as { enabled: boolean }) };
       return HttpResponse.json(alerts);
     }),
+    http.get("http://localhost/api/software", () => HttpResponse.json(software)),
     http.get("http://localhost/api/watchlist", () => HttpResponse.json(rows)),
     http.get("http://localhost/api/vendors", ({ request }) => {
       const q = new URL(request.url).searchParams.get("q") ?? "";
@@ -95,6 +98,46 @@ describe("Watchlist", () => {
     await screen.findByText("You are not following any vendors yet.");
     await screen.findByRole("button", { name: /Follow Cisco/ });
     expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  test("software: a file is read in batches, listed with what affects it, and removed", async () => {
+    const sent: { items: unknown[] }[] = [];
+    const fortios = {
+      id: 7,
+      label: "Fortinet FortiOS",
+      version: "7.4.4",
+      affected: 48,
+      unconfirmed: 3,
+      exploited: 2,
+      known: true,
+    };
+    server.use(
+      http.post("http://localhost/api/software", async ({ request }) => {
+        const body = (await request.json()) as { items: unknown[] };
+        sent.push(body);
+        software = [fortios, { ...fortios, id: 8, label: "Acme Typo", known: false }];
+        return HttpResponse.json({ added: body.items.length, skipped: 0 });
+      }),
+      http.delete("http://localhost/api/software/7", () => {
+        software = software.filter((s) => s.id !== 7);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderAt(<Watchlist />, "/watchlist");
+    await screen.findByText("No software listed yet.");
+    const lines = Array.from({ length: 201 }, (_, i) => `Acme,Thing ${i},1.${i}`).join("\n");
+    fireEvent.change(screen.getByLabelText(/CycloneDX JSON file/), { target: { files: [new File([lines], "a.csv")] } });
+    expect(await screen.findByText("Added 201 products.")).toBeInTheDocument();
+    expect(sent.map((b) => b.items.length)).toEqual([200, 1]);
+    const link = await screen.findByRole("link", { name: "Fortinet FortiOS 7.4.4: 48 CVEs affecting it" });
+    expect(link).toHaveAttribute("href", "/threats?software=7");
+    expect(screen.getAllByText(/Check the spelling/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Fortinet FortiOS 7.4.4" }));
+    await waitFor(() => expect(screen.queryByText("Fortinet FortiOS")).toBeNull());
+
+    fireEvent.change(screen.getByLabelText(/One per line/), { target: { value: "nonsense" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add products" }));
+    expect(await screen.findByText(/No products found/)).toBeInTheDocument();
   });
 
   test("a product nothing matches is explained", async () => {

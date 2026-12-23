@@ -7,6 +7,7 @@ import { useSelection } from "../lib/selection";
 import { Text } from "../lib/text";
 import { useAuth } from "../lib/useAuth";
 import { MultiPicker } from "../components/Picker";
+import { BreachCredit } from "../components/BreachCredit";
 import { isRansomwareSource, RansomwareCredit } from "../components/RansomwareCredit";
 import type { StoryItem, StoryQuery } from "../lib/types";
 import {
@@ -74,7 +75,7 @@ function Row({
   );
 }
 
-export type StoryKind = "news" | "ransomware" | "advisory";
+export type StoryKind = "news" | "ransomware" | "advisory" | "breach";
 
 /**
  * The Ransomware tab: ransomware.live is members-only, so guests get a one-line notice instead of an empty list.
@@ -94,8 +95,8 @@ export function ThreatsRansomware() {
 
 export default function ThreatsNews({ kind = "news" }: { kind?: StoryKind } = {}) {
   const ransom = kind === "ransomware";
-  const advisory = kind === "advisory";
-  const noun = ransom ? "ransomware activity" : advisory ? "advisories" : "stories";
+  const breach = kind === "breach";
+  const noun = { news: "stories", ransomware: "ransomware activity", advisory: "advisories", breach: "breaches" }[kind];
   const [sp, setSp] = useSearchParams();
   const { select } = useSelection();
   const filters = useMemo(() => parseStoryFilters(sp), [sp]);
@@ -106,7 +107,7 @@ export default function ThreatsNews({ kind = "news" }: { kind?: StoryKind } = {}
 
   const { data, error, isFetching, isPlaceholderData } = useStorySearch({
     ...filters,
-    ...(ransom ? { sources: undefined } : {}),
+    ...(ransom || breach ? { sources: undefined } : {}),
     kind,
     page_size: PAGE_SIZE,
   });
@@ -159,7 +160,7 @@ export default function ThreatsNews({ kind = "news" }: { kind?: StoryKind } = {}
             value={filters.added ?? "any"}
             onChange={(v) => update({ added: v === "any" ? undefined : v }, true)}
           />
-          {!ransom && (
+          {!ransom && !breach && (
             <MultiPicker
               label="Story source"
               values={picked}
@@ -187,9 +188,7 @@ export default function ThreatsNews({ kind = "news" }: { kind?: StoryKind } = {}
           <OutOfRange />
         ) : (
           <p className="sempty">
-            {ransom
-              ? "No ransomware activity matches these filters"
-              : `No ${advisory ? "advisories" : "stories"} match these filters`}
+            {ransom ? "No ransomware activity matches these filters" : `No ${noun} match these filters`}
           </p>
         ))}
       {items.length > 0 && (
@@ -210,11 +209,16 @@ export default function ThreatsNews({ kind = "news" }: { kind?: StoryKind } = {}
           <RansomwareCredit />
         </p>
       )}
+      {breach && (
+        <p className="shint">
+          <BreachCredit />
+        </p>
+      )}
       <p className="scount" aria-live="polite" tabIndex={-1} ref={countRef}>
         {data
           ? outOfRange
-            ? `${total} stories in total`
-            : `${total} ${total === 1 ? "story" : "stories"}`
+            ? `${total} ${breach ? "breaches" : "stories"} in total`
+            : `${total} ${breach ? (total === 1 ? "breach" : "breaches") : total === 1 ? "story" : "stories"}`
           : isFetching
             ? "Loading…"
             : ""}

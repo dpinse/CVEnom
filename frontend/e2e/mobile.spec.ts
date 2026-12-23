@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { CVE_ID, expect, test } from "./harness";
 
 /**
@@ -57,6 +58,19 @@ async function signedInAdmin(page: Page) {
   await page.route("**/api/vendors*", (r) => json(r, [{ vendor: "cisco", label: "Cisco", cves: 302 }]));
   await page.route("**/api/brief/email", (r) =>
     json(r, { hour: 7, tz: "America/Argentina/Buenos_Aires", available: true }),
+  );
+  await page.route("**/api/software", (r) =>
+    json(r, [
+      {
+        id: 1,
+        label: "Palo Alto Networks PAN-OS",
+        version: "11.1.6-h10",
+        affected: 10,
+        unconfirmed: 2,
+        exploited: 1,
+        known: false,
+      },
+    ]),
   );
   await page.route("**/api/watchlist/alerts", (r) => json(r, { enabled: true, available: true }));
   await page.route("**/api/watchlist", (r) =>
@@ -121,6 +135,7 @@ const PAGES: [string, string, string][] = [
   ["threats", "/threats", "Threats"],
   ["threat page", `/threats/${CVE_ID}`, "Timeline"],
   ["brief", "/brief", "Daily brief"],
+  ["story", "/story?url=https%3A%2F%2Fnews.example%2F1", "Timeline"],
   ["watchlist", "/watchlist", "Watchlist"],
   ["users", "/admin/users", "Users"],
   ["invites", "/admin/invites", "Invites"],
@@ -159,4 +174,12 @@ test("phone width: the main nav is a tab bar at the bottom that covers no conten
   expect(Math.round(bar.y + bar.height)).toBe(852);
   const row = (await last.boundingBox())!;
   expect(row.y + row.height).toBeLessThanOrEqual(bar.y);
+});
+
+test("axe: no serious or critical violations on the watchlist and software page", async ({ page }) => {
+  await signedInAdmin(page);
+  await page.goto("/watchlist");
+  await expect(page.getByRole("button", { name: /^Remove Palo Alto/ })).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
 });

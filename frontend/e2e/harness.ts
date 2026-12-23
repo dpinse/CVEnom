@@ -46,6 +46,7 @@ async function mockApi(page: Page, unexpected: string[]) {
     if (path === "/api/lanes") return route.fulfill(json(fixture("lanes")));
     if (path === "/api/summary") return route.fulfill(json(fixture("summary")));
     if (path === "/api/brief") return route.fulfill(json(fixture("brief")));
+    if (path === "/api/coverage") return route.fulfill(json(fixture("coverage")));
     if (path === "/api/volume") return route.fulfill(json(fixture("volume")));
     if (path === "/api/geo") return route.fulfill(json(fixture("geo")));
     const geoCc = /^\/api\/geo\/([A-Z]{2})$/.exec(path)?.[1]; // anonymous: events is null

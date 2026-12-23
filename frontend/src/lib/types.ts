@@ -188,7 +188,7 @@ export interface AffectedVersion {
   introduced: string | null;
   fixed: string | null;
   last_affected: string | null;
-  source: "OSV" | "NVD";
+  source: "OSV" | "NVD" | "GHSA" | "Fortinet" | "Palo Alto Networks";
 }
 export interface RelatedCve {
   cve_id: string;
@@ -269,7 +269,7 @@ export interface StoryQuery {
   sources?: string;
   /** "news" (default) excludes ransomware.live and advisory items; "ransomware" (members only) and "advisory"
    * return only theirs. */
-  kind?: "news" | "ransomware" | "advisory";
+  kind?: "news" | "ransomware" | "advisory" | "breach";
   /** "YYYY-MM-DD", inclusive */
   from?: string;
   to?: string;
@@ -332,6 +332,8 @@ export interface BriefItem extends CveItem {
   reasons: BriefReason[];
   /** followed vendors this CVE belongs to */
   follows: string[];
+  /** the user's own software it affects */
+  runs: string[];
 }
 export interface BriefSection {
   total: number;
@@ -340,14 +342,43 @@ export interface BriefSection {
 export interface BriefOut {
   since: string;
   generated_at: string;
-  /** vendors followed; 0 for guests */
+  /** vendors followed plus software listed; 0 for guests */
   watching: number;
   vendors: BriefSection;
   exploited: BriefSection;
   exploits: BriefSection;
   due: BriefSection;
-  /** `coverage`: stories in the period about the same CVE */
+  /** `coverage`: articles in the period about the same incident */
   stories: (LoudStory & { coverage: number })[];
+  /** new breaches at a followed vendor */
+  breaches: StoryItem[];
+}
+
+/** GET /software. */
+export interface SoftwareItem {
+  id: number;
+  label: string;
+  /** "" = any */
+  version: string;
+  affected: number;
+  /** names the product, but no source says which versions */
+  unconfirmed: number;
+  exploited: number;
+  /** false: no recorded CVE names this product */
+  known: boolean;
+}
+
+export interface CoverageEvent {
+  cve_id: string;
+  kind: "published" | "poc_published" | "kev_added";
+  at: string;
+}
+/** GET /coverage?url=: one incident. `articles` leaves out `story` itself. */
+export interface CoverageOut {
+  story: StoryDetailOut;
+  articles: StoryItem[];
+  cves: RelatedCve[];
+  events: CoverageEvent[];
 }
 
 /** GET/PUT /brief/email. `available`: the server can send mail at all. */
@@ -365,10 +396,12 @@ export interface VendorAlerts {
 }
 
 export interface CveQuery {
-  /** only CVEs of the signed-in user's followed vendors */
+  /** only CVEs of the signed-in user's followed vendors, or affecting their software */
   mine?: boolean;
   vendor?: string;
   product?: string;
+  /** id of one of the signed-in user's own products */
+  software?: number;
   q?: string;
   added?: AddedKey;
   /** comma list of exploited|likely|news (a union); empty = any */

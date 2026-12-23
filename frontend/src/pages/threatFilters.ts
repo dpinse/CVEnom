@@ -38,11 +38,13 @@ export interface ThreatFilters {
   nopatch: boolean;
   sort: ThreatsSort;
   page: number;
-  /** Only CVEs of the vendors the user follows. */
+  /** Only CVEs of the vendors the user follows, or affecting their software. */
   mine: boolean;
   /** Watchlist deep link: one vendor, optionally one of its products. */
   vendor?: string;
   product?: string;
+  /** Watchlist deep link: one of the user's own products. */
+  software?: number;
   /** Volume chart drill-in: CVEs published on this UTC day (YYYY-MM-DD). */
   published?: string;
 }
@@ -66,6 +68,7 @@ export const FILTER_KEYS = [
   "mine",
   "vendor",
   "product",
+  "software",
 ] as const;
 
 /** A real calendar day as YYYY-MM-DD, else undefined. */
@@ -97,6 +100,7 @@ export function parseThreatFilters(sp: URLSearchParams): ThreatFilters {
     published: parseDay(sp.get("published")),
     mine: sp.get("mine") === "1",
     vendor,
+    software: /^[1-9]\d{0,8}$/.test(sp.get("software") ?? "") ? Number(sp.get("software")) : undefined,
     product: vendor && cleanQ(sp.get("product"))?.slice(0, MAX_VENDOR),
   };
 }
@@ -116,6 +120,7 @@ export function toCveQuery(f: ThreatFilters): CveQuery {
   if (f.mine) out.mine = true;
   if (f.vendor) out.vendor = f.vendor;
   if (f.product) out.product = f.product;
+  if (f.software) out.software = f.software;
   if (f.published) out.from = out.to = f.published;
   return out;
 }

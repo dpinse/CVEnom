@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, PlainSerializer
 
+from cvenom.schemas import VersionSource
+
 
 def _to_utc(v: datetime) -> datetime:
     return v.replace(tzinfo=UTC) if v.tzinfo is None else v.astimezone(UTC)
@@ -94,7 +96,7 @@ class AffectedVersionOut(BaseModel):
     introduced: str | None = None
     fixed: str | None = None
     last_affected: str | None = None
-    source: Literal["OSV", "NVD"]
+    source: VersionSource
 
 
 class RelatedCve(BaseModel):
@@ -337,6 +339,7 @@ class BriefItem(CveItem):
     kev_due: date | None
     reasons: list[BriefReason]
     follows: list[str]
+    runs: list[str]  # the user's own software it affects
 
 
 class BriefSection(BaseModel):
@@ -363,6 +366,7 @@ class BriefOut(BaseModel):
     exploits: BriefSection
     due: BriefSection
     stories: list[BriefStory]
+    breaches: list[StoryItem]
 
 
 class BriefEmailOut(BaseModel):
@@ -374,3 +378,31 @@ class BriefEmailOut(BaseModel):
 class VendorAlertsOut(BaseModel):
     enabled: bool
     available: bool  # the server has SMTP set up
+
+
+class SoftwareOut(BaseModel):
+    id: int
+    label: str
+    version: str
+    affected: int
+    unconfirmed: int  # the CVE names the product, but no source says which versions
+    exploited: int
+    known: bool  # some recorded CVE names this product; false usually means a misspelt name
+
+
+class SoftwareAdded(BaseModel):
+    added: int
+    skipped: int
+
+
+class CoverageEvent(BaseModel):
+    cve_id: str
+    kind: Literal["published", "poc_published", "kev_added"]
+    at: UtcDatetime
+
+
+class CoverageOut(BaseModel):
+    story: StoryDetailOut
+    articles: list[StoryItem]
+    cves: list[RelatedCve]
+    events: list[CoverageEvent]

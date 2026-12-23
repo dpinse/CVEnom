@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { BreachCredit } from "../components/BreachCredit";
 import { commonError } from "../components/formParts";
 import { Loading } from "../components/guards";
 import { severityOf } from "../components/LaneRow";
@@ -43,7 +44,17 @@ function Why({ item, now }: { item: BriefItem; now: Date }) {
           {r.kind !== "kev_added" && ` ${relTime(r.at, now)}`}
         </span>
       ))}
-      {item.follows.length > 0 && `${kinds.length ? " · " : ""}You follow ${item.follows.join(", ")}`}
+      {[
+        item.follows.length > 0 && `You follow ${item.follows.join(", ")}`,
+        item.runs.length > 0 && `You run ${item.runs.join(", ")}`,
+      ]
+        .filter(Boolean)
+        .map((t, i) => (
+          <span key={i}>
+            {(kinds.length > 0 || i > 0) && " · "}
+            {t}
+          </span>
+        ))}
     </span>
   );
 }
@@ -104,6 +115,15 @@ function Section({
         </ul>
       )}
     </section>
+  );
+}
+
+/** To the story page: every article about the incident and its timeline. */
+function StoryLink({ url, children }: { url: string; children: ReactNode }) {
+  return (
+    <Link className="brief-story" to={`/story?${new URLSearchParams({ url })}`}>
+      {children}
+    </Link>
   );
 }
 
@@ -199,16 +219,16 @@ export default function Brief() {
       </div>
       {data.watching > 0 ? (
         <Section
-          title="Your vendors"
+          title="Your vendors and software"
           section={data.vendors}
           now={now}
           more={{ to: "/threats?mine=1", label: "All their CVEs" }}
-          empty="Nothing new for the vendors you follow."
+          empty="Nothing new for the vendors you follow or the software you run."
         />
       ) : (
         <section className="brief-sec">
           <header>
-            <h2>Your vendors</h2>
+            <h2>Your vendors and software</h2>
           </header>
           <p className="sempty">
             {user ? (
@@ -219,6 +239,26 @@ export default function Brief() {
               "Sign in to follow the vendors you use and see their changes first."
             )}
           </p>
+        </section>
+      )}
+      {data.breaches.length > 0 && (
+        <section className="brief-sec">
+          <header>
+            <h2>Data breaches at your vendors</h2>
+            <span className="n">{data.breaches.length}</span>
+            <Link to="/threats?tab=breaches">All breaches</Link>
+          </header>
+          <ul className="brief-list">
+            {data.breaches.map((s) => (
+              <li key={s.url}>
+                <StoryLink url={s.url}>
+                  <Text value={s.title} />
+                  <small>Added {relTime(s.published, now)}</small>
+                </StoryLink>
+              </li>
+            ))}
+          </ul>
+          <BreachCredit />
         </section>
       )}
       <Section
@@ -254,13 +294,13 @@ export default function Brief() {
           <ul className="brief-list">
             {data.stories.map((s) => (
               <li key={s.url}>
-                <Link className="brief-story" to={{ search: `?${new URLSearchParams({ story: s.url })}` }}>
+                <StoryLink url={s.url}>
                   <Text value={s.title} />
                   <small>
                     <Text value={s.source} /> · {relTime(s.published, now)}
-                    {s.coverage > 1 && ` · ${s.coverage} stories on this flaw`}
+                    {s.coverage > 1 && ` · ${s.coverage} articles`}
                   </small>
-                </Link>
+                </StoryLink>
               </li>
             ))}
           </ul>

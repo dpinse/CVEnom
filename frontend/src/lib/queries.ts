@@ -16,6 +16,8 @@ import type {
   BriefEmail,
   BriefOut,
   CountryActivity,
+  CoverageOut,
+  SoftwareItem,
   CveDetail,
   CveListOut,
   CveQuery,
@@ -47,6 +49,8 @@ export const qk = {
   cves: (params: CveQuery) => ["cves", params] as const,
   stories: (params: StoryQuery) => ["stories", params] as const,
   story: (url: string) => ["story", url] as const,
+  coverage: (url: string) => ["coverage", url] as const,
+  software: () => ["software"] as const,
   country: (cc: string, range: RangeKey) => ["geo", "country", cc, range] as const,
   indicators: (params: IndicatorQuery) => ["indicators", params] as const,
   actors: (params: ActorQuery) => ["actors", params] as const,
@@ -296,6 +300,22 @@ export function useStory(url: string | undefined) {
     queryKey: qk.story(url ?? ""),
     queryFn: ({ signal }) => api<StoryDetailOut>(`/story?url=${encodeURIComponent(url ?? "")}`, { signal }),
     enabled: !!url,
+  });
+}
+
+/** Disabled while `url` is undefined. */
+export function useCoverage(url: string | undefined) {
+  return useRead({
+    queryKey: qk.coverage(url ?? ""),
+    queryFn: ({ signal }) => api<CoverageOut>(`/coverage?url=${encodeURIComponent(url ?? "")}`, { signal }),
+    enabled: !!url,
+  });
+}
+
+export function useSoftware() {
+  return useRead({
+    queryKey: qk.software(),
+    queryFn: ({ signal }) => api<SoftwareItem[]>("/software", { signal }),
   });
 }
 

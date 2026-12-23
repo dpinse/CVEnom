@@ -1,0 +1,37 @@
+{
+  "story": {
+    "title": "Gateway flaw hits thousands",
+    "summary": "Attackers are exploiting it.",
+    "url": "https://news.example/gateway",
+    "source": "Example News",
+    "published": "2026-11-05T08:00:00Z",
+    "cve_ids": ["CVE-2026-3001"],
+    "details": {}
+  },
+  "articles": [
+    {
+      "title": "A second outlet with a_very_long_unbroken_token_that_has_to_wrap_on_a_phone_screen_somehow_or_overflow",
+      "summary": "Attackers are exploiting it.",
+      "url": "https://news.example/2",
+      "source": "Second Outlet",
+      "published": "2026-11-05T08:00:00Z",
+      "cve_ids": ["CVE-2026-3001"]
+    }
+  ],
+  "cves": [
+    {
+      "cve_id": "CVE-2026-1001",
+      "cvss": 9.8,
+      "kev": true,
+      "epss_percentile": 0.9,
+      "product": "Citrix NetScaler"
+    }
+  ],
+  "events": [
+    {
+      "cve_id": "CVE-2026-1001",
+      "kind": "kev_added",
+      "at": "2026-11-05T08:00:00Z"
+    }
+  ]
+}

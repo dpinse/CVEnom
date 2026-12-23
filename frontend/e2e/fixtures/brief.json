@@ -36,7 +36,8 @@
             "at": "2026-12-21T09:00:00Z"
           }
         ],
-        "follows": []
+        "follows": [],
+        "runs": []
       }
     ]
   },
@@ -74,7 +75,8 @@
             "at": "2026-12-21T09:00:00Z"
           }
         ],
-        "follows": []
+        "follows": [],
+        "runs": []
       }
     ]
   },
@@ -96,6 +98,16 @@
       "published": "2026-11-05T07:00:00Z",
       "cve_ids": [],
       "coverage": 2
+    }
+  ],
+  "breaches": [
+    {
+      "title": "Nestlé data breach: 1,048,287 accounts",
+      "summary": "Reports emerged of a data breach.",
+      "url": "https://haveibeenpwned.com/Breach/Nestle",
+      "source": "Have I Been Pwned",
+      "published": "2026-12-20T07:18:08Z",
+      "cve_ids": []
     }
   ]
 }

@@ -181,6 +181,9 @@ class PocLink(BaseModel):
         return validate_http_url(value)
 
 
+VersionSource = Literal["OSV", "NVD", "GHSA", "Fortinet", "Palo Alto Networks"]
+
+
 class AffectedVersion(BaseModel):
     product: str = Field(min_length=1, max_length=MAX_AFFECTED_FIELD_LEN)
     vendor: str | None = Field(default=None, max_length=MAX_AFFECTED_FIELD_LEN)
@@ -188,7 +191,7 @@ class AffectedVersion(BaseModel):
     introduced: str | None = Field(default=None, max_length=MAX_AFFECTED_FIELD_LEN)
     fixed: str | None = Field(default=None, max_length=MAX_AFFECTED_FIELD_LEN)
     last_affected: str | None = Field(default=None, max_length=MAX_AFFECTED_FIELD_LEN)
-    source: Literal["OSV", "NVD"]
+    source: VersionSource
 
 
 class NormalizedCve(BaseModel):
@@ -363,7 +366,12 @@ class NormalizedStory(BaseModel):
 
 # Story sources that are vendor/government advisories, not news: they link to CVEs and show in
 # the CVE drawer and the Advisories list, but never count toward Loud or news volume.
-ADVISORY_SOURCES = frozenset({"GitHub Advisories", "CISA ICS"})
+ADVISORY_SOURCES = frozenset({
+    "GitHub Advisories", "CISA ICS", "Cisco PSIRT", "Fortinet PSIRT", "Palo Alto Networks PSIRT",
+})
+# Breach records: a list of their own, matched to followed vendors by name; not news either.
+BREACH_SOURCES = frozenset({"Have I Been Pwned"})
+NOT_NEWS = ADVISORY_SOURCES | BREACH_SOURCES
 
 
 # fix_released is deliberately absent: no source gives it a date (ruling R13).

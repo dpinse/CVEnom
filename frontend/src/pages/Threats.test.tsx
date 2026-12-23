@@ -88,6 +88,7 @@ describe("parseThreatFilters", () => {
       mine: false,
       vendor: undefined,
       product: undefined,
+      software: undefined,
     });
   });
 
@@ -96,6 +97,8 @@ describe("parseThreatFilters", () => {
     expect(f).toMatchObject({ mine: true, vendor: "cisco", product: "ios" });
     expect(toCveQuery(f)).toMatchObject({ mine: true, vendor: "cisco", product: "ios" });
     expect(parseThreatFilters(new URLSearchParams("product=ios")).product).toBeUndefined();
+    expect(toCveQuery(parseThreatFilters(new URLSearchParams("software=12"))).software).toBe(12);
+    expect(parseThreatFilters(new URLSearchParams("software=1e3")).software).toBeUndefined();
   });
 
   test("junk falls back to defaults", () => {
@@ -639,6 +642,9 @@ describe("Threats tabs", () => {
     fireEvent.keyDown(screen.getByRole("tab", { name: "News" }), { key: "ArrowRight" });
     await waitFor(() => expect(lastUrl).toContain("tab=advisories"));
     fireEvent.keyDown(screen.getByRole("tab", { name: "Advisories" }), { key: "ArrowRight" });
+    await waitFor(() => expect(lastUrl).toContain("tab=breaches"));
+    expect(await screen.findByText(/CC BY 4.0/)).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Breaches" }), { key: "ArrowRight" });
     await waitFor(() => expect(lastUrl).toContain("tab=ransomware"));
     fireEvent.keyDown(screen.getByRole("tab", { name: "Ransomware" }), { key: "End" });
     await waitFor(() => expect(lastUrl).toContain("tab=indicators"));

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { commonError } from "../components/formParts";
+import { SoftwareList } from "../components/SoftwareList";
 import { ApiError, api } from "../lib/api";
 import { qk, useVendorAlerts, useVendors, useWatchlist } from "../lib/queries";
 import { Text, decodeEntities } from "../lib/text";
@@ -44,7 +45,7 @@ function AlertToggle() {
   // Still offered while on, so it can be turned off after the server lost its mail settings.
   if (!data || (!data.available && !data.enabled)) return null;
   return (
-    <div>
+    <div className="watch-alerts">
       <label className="check">
         <input
           type="checkbox"
@@ -52,7 +53,7 @@ function AlertToggle() {
           disabled={save.isPending}
           onChange={(e) => save.mutate(e.target.checked)}
         />
-        Email me as soon as one of these is known to be exploited
+        Email me as soon as a CVE in one of these, or in software I list below, is known to be exploited
       </label>
       {data.enabled && !data.available && <p className="tsub">This server can&apos;t send email right now.</p>}
       <div className="form-errors" aria-live="assertive">
@@ -73,7 +74,7 @@ export default function Watchlist() {
   const list = useWatchlist();
   const vendors = useVendors(q);
 
-  /** Everything a followed vendor changes: the list itself, the brief and the "My vendors" filter. */
+  /** Everything a followed vendor changes: the list itself, the brief and the "My vendors and software" filter. */
   const refresh = () =>
     Promise.all(["watchlist", "brief", "cves"].map((root) => qc.invalidateQueries({ queryKey: [root] })));
 
@@ -218,6 +219,7 @@ export default function Watchlist() {
           </table>
         </div>
       )}
+      <SoftwareList />
     </section>
   );
 }
