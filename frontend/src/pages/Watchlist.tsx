@@ -10,6 +10,7 @@ import type { VendorAlerts, VendorOption, WatchItem } from "../lib/types";
 import { useDebouncedQ } from "./threatsShared";
 
 const MAX_NAME = 128;
+const EXAMPLES = 8;
 const COUNTS: { key: "exploited" | "exploits" | "new" | "due"; label: string; filter: Record<string, string> }[] = [
   { key: "exploited", label: "Exploited, 30 days", filter: { status: "exploited", added: "month" } },
   { key: "exploits", label: "Public exploits, 30 days", filter: { poc: "1", added: "month" } },
@@ -85,6 +86,7 @@ export default function Watchlist() {
       setError("");
       setStatus(`Following ${nameOf(w)}`);
       setProduct("");
+      search.onChange(""); // back to the examples, not an emptied search
       await refresh();
     },
     onError: (e) => {
@@ -111,9 +113,12 @@ export default function Watchlist() {
   });
 
   const followed = new Set(list.data?.map((w) => `${w.vendor}:${w.product}`));
-  // Unasked, suggestions only help an empty list; after that they push it off a phone screen.
-  const suggest = q !== "" || list.data?.length === 0;
   const wanted = product.trim().toLowerCase();
+  const options = (vendors.data ?? []).filter((v) => !followed.has(`${v.vendor}:${wanted}`));
+  // Unasked, a few are enough: all of them would push the list off a phone screen.
+  // The same while a search loads, when these are still the previous results.
+  const few = q === "" || vendors.isPlaceholderData;
+  const shown = list.isPending ? [] : few ? options.slice(0, EXAMPLES) : options;
   return (
     <section className="page gutter">
       <h1>Watchlist</h1>
@@ -150,20 +155,18 @@ export default function Watchlist() {
         {status}
       </p>
       {vendors.isError && <p className="sempty">Could not load vendors.</p>}
-      {suggest && vendors.data?.length === 0 && <p className="sempty">No vendor matches “{q}”.</p>}
+      {q !== "" && vendors.data?.length === 0 && <p className="sempty">No vendor matches “{q}”.</p>}
       <ul className="watch-results" aria-label="Vendors">
-        {(suggest ? (vendors.data ?? []) : [])
-          .filter((v) => !followed.has(`${v.vendor}:${wanted}`))
-          .map((v) => (
-            <li key={v.vendor}>
-              <button type="button" className="btn" disabled={follow.isPending} onClick={() => follow.mutate(v)}>
-                <span>
-                  Follow <Text value={v.label} />
-                </span>
-                <span className="n">{v.cves} CVEs</span>
-              </button>
-            </li>
-          ))}
+        {shown.map((v) => (
+          <li key={v.vendor}>
+            <button type="button" className="btn" disabled={follow.isPending} onClick={() => follow.mutate(v)}>
+              <span>
+                Follow <Text value={v.label} />
+              </span>
+              <span className="n">{v.cves} CVEs</span>
+            </button>
+          </li>
+        ))}
       </ul>
       <h2 ref={headRef} tabIndex={-1}>
         Following

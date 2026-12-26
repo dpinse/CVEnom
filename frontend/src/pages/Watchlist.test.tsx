@@ -71,6 +71,9 @@ describe("Watchlist", () => {
 
     const count = await screen.findByRole("link", { name: "Microsoft, windows server: 2 Exploited, 30 days" });
     expect(posted).toEqual([{ vendor: "microsoft", product: "Windows Server" }]);
+    // the examples are back for the next one
+    expect(await screen.findByRole("button", { name: /Follow Cisco/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("Find a vendor")).toHaveValue("");
     expect(count).toHaveAttribute(
       "href",
       "/threats?vendor=microsoft&product=windows+server&status=exploited&added=month",
