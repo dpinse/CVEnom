@@ -370,7 +370,13 @@ same-origin module worker; React and MapLibre set styles through the CSSOM, whic
 
 ## Redis memory policy
 
-Redis runs with `--maxmemory 256mb --maxmemory-policy volatile-ttl --appendonly yes`.
+The `redis` service runs Valkey, a Redis fork; its name and the `REDIS_*` settings are unchanged.
+Upgrading from a release that ran Redis 7 starts it on a new, empty `valkeydata` volume, because
+Valkey cannot read Redis 7.4 files. Only the job queue, caches and rate-limit counters start over;
+accounts, sessions and pending alerts are in Postgres. Once it runs well, remove the old volume with
+`docker volume rm cvenom-prod_redisdata`.
+
+It runs with `--maxmemory 256mb --maxmemory-policy volatile-ttl --appendonly yes`.
 `volatile-ttl` evicts only keys that have a TTL, shortest TTL first. API cache entries (30 s) go
 before rate-limit counters (60 s and 900 s), and Celery broker messages have no TTL so they are
 never evicted. Under memory pressure, caching degrades first and queued work stays safe.
@@ -437,7 +443,7 @@ CI scans the lock files and both built images with Trivy on every push (see belo
 
 `.github/workflows/ci.yml` runs on every push and pull request:
 
-- backend `pytest` (Postgres 16 and Redis 7 service containers), frontend lint, typecheck and Vitest,
+- backend `pytest` (Postgres 16 and Valkey 9 service containers), frontend lint, typecheck and Vitest,
   and the full Playwright e2e suite in Chromium and Firefox;
 - a Trivy repo scan (dependencies, secrets, Dockerfile misconfigurations);
 - both images built and scanned with Trivy. Any fixable HIGH or CRITICAL finding shows as a warning on the run; it does not fail it.

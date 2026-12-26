@@ -44,11 +44,11 @@ services:
       retries: 10
 
   redis:
-    image: redis:7
+    image: valkey/valkey:9
     ports:
       - "127.0.0.1:${DEV_REDIS_PORT:-6379}:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "valkey-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10

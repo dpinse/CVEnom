@@ -11,7 +11,7 @@ Then open <http://127.0.0.1:5173>. What runs:
 
 | Service | What | Reload |
 | --- | --- | --- |
-| `postgres`, `redis` (127.0.0.1:5432, :6379) | Postgres 16 with the `cvenom_test` database, Redis 7 | n/a |
+| `postgres`, `redis` (127.0.0.1:5432, :6379) | Postgres 16 with the `cvenom_test` database, Valkey 9 (Redis-compatible) | n/a |
 | `migrate` | `alembic upgrade head`, once per `up`, before the api starts | n/a |
 | `api` (127.0.0.1:8000) | `uvicorn --reload` | restarts on edits under `backend/src` |
 | `worker`, `beat` | Celery under `watchfiles` | restart on edits to `*.py` under `backend/src` |
