@@ -39,7 +39,7 @@ router = APIRouter()
 
 WS_AUTH_TIMEOUT_S = 5.0
 WS_PING_S = 30.0
-WS_MAX_PER_IP = 5
+WS_MAX_PER_IP = 25  # an office behind one address; WS_MAX_TOTAL still protects the server
 WS_MAX_TOTAL = 200
 WS_QUEUE_MAX = 16
 # Tabs refetch over total/TABS_PER_S seconds after an update instead of all at once.
