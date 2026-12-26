@@ -69,8 +69,13 @@ class Cve(Base):
 
     __table_args__ = (
         Index("ix_cve_vendor_keys", "vendor_keys", postgresql_using="gin"),
-        Index("ix_cve_published_brin", "published", postgresql_using="brin"),
-        Index("ix_cve_kev_added", "kev_added", postgresql_where=text("kev")),
+        Index("ix_cve_published", text("published DESC NULLS LAST"), "cve_id"),
+        # Must read "kev IS true", like the queries: Postgres does not match "WHERE kev" to it.
+        Index("ix_cve_kev_added", "kev_added", "kev_due", postgresql_where=text("kev IS true")),
+        *(
+            Index(f"ix_cve_{c}", c, postgresql_using="gin", postgresql_ops={c: "jsonb_path_ops"})
+            for c in ("affected", "affected_versions", "cwes")
+        ),
         # Search's pg_trgm GIN indexes live only in migrations 0017-0018 (create_all has no pg_trgm).
     )
 

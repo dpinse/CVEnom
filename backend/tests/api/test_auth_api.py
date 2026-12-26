@@ -109,6 +109,7 @@ async def test_login_me_refresh_logout_flow(db_session):
 
         r2 = await c.post("/api/auth/refresh", headers=CSRF)
         assert r2.status_code == 200
+        assert r2.json()["user"] == (await c.get("/api/auth/me", headers={"Authorization": f"Bearer {r2.json()['access_token']}"})).json()
         assert set_cookie(r2) == COOKIE_PREFIX + cookie_value(r2) + ATTRS
         assert cookie_value(r2) != cookie_value(r)
         auth2 = {"Authorization": f"Bearer {r2.json()['access_token']}"}

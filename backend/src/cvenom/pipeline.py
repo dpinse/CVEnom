@@ -8,10 +8,10 @@ import math
 from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy import delete, func, select, union, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from cvenom.collectors.base import CollectorResult
 from cvenom.config import get_settings
@@ -480,7 +480,6 @@ def lane_views(
     kev_cutoff_date = range_start_date(now, rng)
     likely_cutoff = now - timedelta(days=cfg.likely_window_days)
 
-    # Uncorrelated: computed once, not probed per cve row (a correlated EXISTS inside the OR did).
     recent_link = (
         select(StoryCveLink.cve_id)
         .join(Story, Story.id == StoryCveLink.story_id)
@@ -489,26 +488,27 @@ def lane_views(
             Story.source.not_in(exclude_sources),
         )
     )
+    # IN over a UNION, not one OR: each branch uses its own index, an OR scans the whole table.
+    c = aliased(Cve)
+    ids = union(
+        select(c.cve_id).where(c.kev.is_(True), c.kev_added >= kev_cutoff_date),
+        select(c.cve_id).where(
+            c.kev.is_not(True),
+            c.epss_percentile >= cfg.epss_percentile_threshold,
+            c.published >= likely_cutoff,
+        ),
+        select(c.cve_id).where(
+            c.kev.is_not(True),
+            c.cvss >= cfg.fresh_cvss_floor,
+            c.published >= fresh_cutoff,
+        ),
+        recent_link,
+    )
     # Only the CveView fields: whole rows dragged every candidate's large JSONB columns along.
     candidates = select(
         Cve.cve_id, Cve.published, Cve.cvss, Cve.epss_percentile, Cve.kev, Cve.patch_available,
         Cve.poc_badge, Cve.kev_added, Cve.kev_ransomware,
-    ).where(
-        or_(
-            and_(Cve.kev.is_(True), Cve.kev_added >= kev_cutoff_date),
-            and_(
-                Cve.kev.is_not(True),
-                Cve.epss_percentile >= cfg.epss_percentile_threshold,
-                Cve.published >= likely_cutoff,
-            ),
-            and_(
-                Cve.kev.is_not(True),
-                Cve.cvss >= cfg.fresh_cvss_floor,
-                Cve.published >= fresh_cutoff,
-            ),
-            Cve.cve_id.in_(recent_link),
-        )
-    )
+    ).where(Cve.cve_id.in_(ids))
     rows = session.execute(candidates).all()
 
     counts: dict[str, tuple[int, datetime | None]] = {}
@@ -518,8 +518,7 @@ def lane_views(
             for cid, n, last in session.execute(
                 select(StoryCveLink.cve_id, func.count(), func.max(Story.published))
                 .join(Story, Story.id == StoryCveLink.story_id)
-                .where(
-                    StoryCveLink.cve_id.in_([r.cve_id for r in rows]),
+                .where(  # no id filter: every CVE linked in this window is a candidate above
                     Story.published >= loud_cutoff,
                     Story.source.not_in(exclude_sources),
                 )

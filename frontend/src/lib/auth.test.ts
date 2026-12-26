@@ -211,6 +211,23 @@ describe("auth store", () => {
     expect(auth.getSnapshot()).toMatchObject({ user: me, ready: true });
   });
 
+  test("bootstrap takes the user from the refresh answer, with no /me request", async () => {
+    let meCalls = 0;
+    server.use(
+      http.post(`${B}/auth/refresh`, () =>
+        HttpResponse.json({ access_token: jwt(7), token_type: "bearer", expires_in: 900, user: userFor(7) }),
+      ),
+      http.get(`${B}/auth/me`, () => {
+        meCalls++;
+        return HttpResponse.json(userFor(7));
+      }),
+    );
+    const { auth } = mk();
+    await auth.bootstrap();
+    expect(auth.getSnapshot()).toMatchObject({ user: userFor(7), ready: true });
+    expect(meCalls).toBe(0);
+  });
+
   test("snapshot is referentially stable between changes", async () => {
     const { auth } = mk();
     expect(auth.getSnapshot()).toBe(auth.getSnapshot());

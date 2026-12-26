@@ -28,6 +28,8 @@ export interface TokenResponse {
   access_token: string;
   token_type: "bearer";
   expires_in: number;
+  /** POST /auth/refresh only */
+  user?: Me;
 }
 /** POST /auth/login (and invite accept): step one of sign-in. Never a session. */
 export interface MfaChallenge {

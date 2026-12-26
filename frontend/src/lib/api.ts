@@ -307,7 +307,9 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
       channel?.postMessage({ type: "refreshed", access_token: b.access_token, expires_in: b.expires_in, sub });
       // The shared cookie may now belong to another user than the one this tab shows.
       const u = store.getUser();
-      if (u && sub !== null && String(u.id) !== sub) loadMe();
+      if (b.user && String(b.user.id) === sub) {
+        if (!u || u.id !== b.user.id) store.setUser(b.user);
+      } else if (u && sub !== null && String(u.id) !== sub) loadMe();
       return b.access_token;
     }
     if (res.status === 401 || res.status === 403) {

@@ -160,6 +160,7 @@ def _refresh_sync(session: Session, request: Request, raw: str) -> JSONResponse:
             "access_token": access,
             "token_type": "bearer",
             "expires_in": request.app.state.settings.access_ttl_minutes * 60,
+            "user": _user_json(user),  # saves the app a GET /me before its first data request
         }
     )
     _set_refresh(resp, request, new_raw)

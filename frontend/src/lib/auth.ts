@@ -74,11 +74,11 @@ export function createAuth({ client, store }: AuthDeps) {
       client.announce({ type: "logout", sub: id === undefined ? null : String(id) });
     },
 
-    /** App start: one silent refresh. Any failure leaves the user a guest; never throws. */
+    /** App start: one silent refresh, which also names the user (a token from a peer tab does not). Any failure leaves the user a guest; never throws. */
     async bootstrap(): Promise<void> {
       try {
         await client.refresh();
-        store.setUser(await client.api<Me>("/auth/me"));
+        if (!store.getUser()) store.setUser(await client.api<Me>("/auth/me"));
       } catch (e) {
         if (!(e instanceof AuthError)) client.clear();
       } finally {

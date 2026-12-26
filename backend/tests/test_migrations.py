@@ -8,7 +8,7 @@ from sqlalchemy import create_engine, text
 from tests.conftest import TEST_DATABASE_URL  # noqa: F401  (rootdir import)
 
 SCRATCH = "cvenom_mig_test"
-EXPECTED = {"ix_cve_published_brin", "ix_story_published_brin", "ix_story_cve_link_cve_id"}
+EXPECTED = {"ix_story_published_brin", "ix_story_cve_link_cve_id"}
 GEO_EXPECTED = {
     "ix_story_content_hash",
     "ix_geo_event_observed_at_brin",
@@ -471,6 +471,40 @@ def test_migration_0009_kev_added_partial_index_round_trips(scratch_url):
         assert c.execute(text(q)).first() is None
     command.upgrade(cfg, "0009")
     eng.dispose()
+
+
+def test_migration_0023_indexes_match_the_queries(scratch_url):
+    """The old "WHERE kev" partial index was never used: the queries say "kev IS true"."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select
+
+    from cvenom.models import Cve
+    from cvenom.readmodels import exploited_since, fresh_since, kev_due_within
+
+    cfg = _cfg()
+    command.upgrade(cfg, "head")
+    eng = create_engine(scratch_url)
+    now = datetime(2026, 12, 13, tzinfo=UTC)
+    try:
+        with eng.connect() as c:
+            c.execute(text("set enable_seqscan = off"))
+            for pred, index in (
+                (exploited_since(now, 7), "ix_cve_kev_added"),
+                (kev_due_within(now), "ix_cve_kev_added"),
+                (fresh_since(now, 7), "ix_cve_published"),
+                (text("affected @> '[\"x\"]'"), "ix_cve_affected"),
+                (text("affected_versions @> '[\"x\"]'"), "ix_cve_affected_versions"),
+                (text("cwes @> '[\"x\"]'"), "ix_cve_cwes"),
+            ):
+                sql = select(Cve.cve_id).where(pred).compile(eng, compile_kwargs={"literal_binds": True})
+                plan = "\n".join(c.exec_driver_sql(f"explain {sql}").scalars())
+                assert f"{index} " in plan, plan
+    finally:
+        eng.dispose()
+    command.downgrade(cfg, "0022")
+    assert "ix_cve_published_brin" in _indexes(scratch_url)
+    command.upgrade(cfg, "head")
 
 
 def test_migration_0011_patch_from_nvd_refs(scratch_url):
