@@ -12,14 +12,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from cvenom.models import Cve, User, WatchItem
-from cvenom.readmodels import last_seen_map
+from cvenom.readmodels import cve_item, last_seen_map
 from cvenom.schemas import NOT_NEWS
 from cvenom.vendors import product_key, vendor_key, vendor_label, vendor_pred
 from cvenom.watch import build_brief, watch_counts, watch_items
 
 from .deps import RESTRICTED_SOURCES, SessionDep, current_user, public_or_user, require_user, restricted_sources
 from .ratelimit import rate_limit
-from .routes_read import _item, _loud_since, _recent_counts, _utf8_query
+from .routes_read import _loud_since, _recent_counts, _utf8_query
 from .schemas_api import BriefEmailOut, BriefOut, VendorAlertsOut, VendorOut, WatchItemOut
 
 MAX_WATCH_ITEMS = 50
@@ -138,7 +138,7 @@ def brief(session: Session = SessionDep, user: User | None = Depends(current_use
     def row(c: Cve, *, mine: bool) -> dict:
         follows = [labels[k] for k in c.vendor_keys if k in labels] if mine else []
         return {
-            **_item(c, counts.get(c.cve_id, 0), seen.get(c.cve_id)),
+            **cve_item(c, counts.get(c.cve_id, 0), seen.get(c.cve_id)),
             "kev_due": c.kev_due,
             "reasons": data["reasons"][c.cve_id],
             "follows": follows,

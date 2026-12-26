@@ -448,6 +448,24 @@ def product_label(c: Cve) -> str | None:
     return None
 
 
+def cve_item(c: Cve, story_count: int, last_seen: datetime | None) -> dict:
+    return {
+        "cve_id": c.cve_id,
+        "cvss": c.cvss,
+        "epss_percentile": c.epss_percentile,
+        "kev": c.kev,
+        "kev_added": c.kev_added,
+        "kev_source": c.kev_source,
+        "poc_badge": c.poc_badge,
+        "patch_available": c.patch_available,
+        "published": c.published,
+        "summary": c.summary,
+        "recent_story_count": story_count,
+        "product": product_label(c),
+        "last_seen": last_seen,
+    }
+
+
 def _visible_story(hidden: frozenset[str]) -> list:
     return [Story.source.not_in(hidden)] if hidden else []
 

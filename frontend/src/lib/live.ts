@@ -2,6 +2,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import { AuthError, RateLimited, getApiClient } from "./api";
 import { getAuth } from "./auth";
+import { applyDash, isDashRoot, isPartAt, watchedRanges, type Dash } from "./livePatch";
 import { fetchHealth, isCoolingOff, qk } from "./queries";
 import type { Health } from "./types";
 
@@ -108,6 +109,14 @@ export function createLiveController(qc: QueryClient, deps: LiveDeps = {}): Live
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
   let unsubAuth: (() => void) | undefined;
   const pending = new Set<string>();
+  /** Dashboard parts to refetch at one range only: "part range". */
+  const pendingParts = new Set<string>();
+  /** Counter of the last update on this socket; a jump means one was missed. */
+  let lastSeq: number | null = null;
+  /** Seconds the server asks tabs to spread their requests over: grows with the number of open tabs. */
+  let spread = 0;
+  let sentRanges = "";
+  let unsubCache: (() => void) | undefined;
 
   // ---- invalidation (debounced, merged) ---------------------------------
 
@@ -119,10 +128,36 @@ export function createLiveController(qc: QueryClient, deps: LiveDeps = {}): Live
       // A 429'd query stays untouched until its Retry-After has elapsed.
       void qc.invalidateQueries({ queryKey: [root], predicate: (q) => !isCoolingOff(q, now()) });
     }
+    const parts = [...pendingParts].map((p) => p.split(" "));
+    pendingParts.clear();
+    for (const [part, range] of parts) {
+      const match = isPartAt(part, range);
+      void qc.invalidateQueries({ predicate: (q) => match(q) && !isCoolingOff(q, now()) });
+    }
+  }
+  function scheduleFlush() {
+    if (pending.size + pendingParts.size === 0 || debounceTimer !== undefined) return;
+    debounceTimer = setTimeout(flush, DEBOUNCE_MS + random() * spread * 1000);
   }
   function queueInvalidation(what: readonly string[]) {
     for (const w of what) for (const root of INVALIDATES.get(w) ?? []) pending.add(root);
-    if (pending.size > 0 && debounceTimer === undefined) debounceTimer = setTimeout(flush, DEBOUNCE_MS);
+    scheduleFlush();
+  }
+  /** An update that says which dashboard parts changed: only those move, most without a request. */
+  function applyUpdate(what: readonly string[], dash: Dash) {
+    for (const w of what) for (const root of INVALIDATES.get(w) ?? []) if (!isDashRoot(root)) pending.add(root);
+    const owed = (part: string, range: string) => pending.has(part) || pendingParts.has(`${part} ${range}`);
+    for (const [part, range] of applyDash(qc, dash, owed)) pendingParts.add(`${part} ${range}`);
+    scheduleFlush();
+  }
+
+  /** Tell the server which ranges this page shows, so it pushes only those. */
+  function sendRanges() {
+    if (!socket || state.status !== "live") return;
+    const msg = JSON.stringify({ type: "watch", ranges: watchedRanges(qc) });
+    if (msg === sentRanges) return;
+    sentRanges = msg;
+    socket.send(msg);
   }
 
   // ---- socket lifecycle -------------------------------------------------
@@ -162,7 +197,7 @@ export function createLiveController(qc: QueryClient, deps: LiveDeps = {}): Live
   /** Seconds a 429 asked us to wait, as ms; 0 for any other error. */
   const minDelayOf = (e: unknown) => (e instanceof RateLimited ? e.retryAfter * 1000 : 0);
   function scheduleBackoff(minMs = 0) {
-    const delay = Math.max(minMs, random() * Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** attempt));
+    const delay = Math.max(minMs, random() * Math.min(BACKOFF_CAP_MS, Math.max(BACKOFF_BASE_MS, spread * 1000) * 2 ** attempt));
     attempt++;
     scheduleReconnect(delay);
   }
@@ -219,7 +254,10 @@ export function createLiveController(qc: QueryClient, deps: LiveDeps = {}): Live
         return;
       }
       openedAt = now();
+      lastSeq = null;
+      sentRanges = "";
       setState({ status: "live" });
+      sendRanges();
       // Anything pushed while we were away was missed: refresh everything once. Kept on the
       // routine 4401 reconnect too (token expiry): that gap can drop an `updated` push like any
       // other, and the cost is one debounced refetch of the observed, non-cooling queries.
@@ -239,14 +277,22 @@ export function createLiveController(qc: QueryClient, deps: LiveDeps = {}): Live
         return;
       }
       if (typeof msg !== "object" || msg === null) return;
-      const m = msg as { type?: unknown; what?: unknown };
+      const m = msg as { type?: unknown; what?: unknown; seq?: unknown; spread?: unknown; audience?: unknown; dash?: unknown };
       if (m.type !== "updated") return; // ping and anything else: ignore
       const known = Array.isArray(m.what)
         ? m.what.filter((w): w is string => typeof w === "string" && INVALIDATES.has(w))
         : [];
       if (known.length === 0) return; // nothing we recognise: not an update for us
       setState({ lastUpdated: now() });
-      queueInvalidation(known);
+      spread = typeof m.spread === "number" ? m.spread : 0;
+      const seq = typeof m.seq === "number" ? m.seq : null;
+      const missed = seq !== null && lastSeq !== null && seq !== lastSeq + 1;
+      lastSeq = seq;
+      // On a public server the socket only ever gets guest data: a signed-in tab fetches its own.
+      const mine = (m.audience === "user") === (auth.getToken() !== null);
+      if (missed) queueInvalidation([...INVALIDATES.keys()]);
+      else if (typeof m.dash === "object" && m.dash !== null && mine) applyUpdate(known, m.dash as Dash);
+      else queueInvalidation(known);
     };
     ws.onerror = () => {
       // a close event always follows; reconnect is handled there
@@ -334,16 +380,21 @@ export function createLiveController(qc: QueryClient, deps: LiveDeps = {}): Live
       started = true;
       wasAuthed = auth.getToken() !== null;
       unsubAuth = auth.subscribe(onAuthChange);
+      unsubCache = qc.getQueryCache().subscribe((e) => {
+        if (e.type === "observerAdded" || e.type === "observerRemoved") sendRanges();
+      });
       void connect();
     },
     stop() {
       if (stopped) return;
       stopped = true;
       unsubAuth?.();
+      unsubCache?.();
       clearReconnect();
       clearTimeout(debounceTimer);
       debounceTimer = undefined;
       pending.clear();
+      pendingParts.clear();
       dropSocket(1000);
       setState({ status: "offline" });
     },

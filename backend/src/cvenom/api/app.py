@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -14,7 +15,7 @@ from starlette.middleware.cors import CORSMiddleware
 from cvenom import secretbox
 from cvenom.alerts.sinks import build_sinks
 from cvenom.config import Settings, get_settings
-from cvenom.db import session_scope
+from cvenom.db import API_DB_SLOTS, session_scope
 
 from .cache import ResponseCacheMiddleware
 from .middleware import BodyLimitMiddleware, ErrorCatchMiddleware, SecurityHeadersMiddleware
@@ -96,6 +97,7 @@ def create_app(
     app.state.settings = settings
     app.state.redis = redis  # None: created lazily on first use (ratelimit.get_redis)
     app.state.redis_owned = False
+    app.state.db_slots = asyncio.Semaphore(API_DB_SLOTS)
     app.state.session_factory = session_factory or session_scope
     app.state.sinks_factory = build_sinks  # tests inject fakes (test-send)
 

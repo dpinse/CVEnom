@@ -10,7 +10,8 @@ import { parseSelection, useSelection } from "../lib/selection";
 import type { CveItem, Lane, LanesOut, LoudStory } from "../lib/types";
 import { item } from "../test/shell";
 import { laneMeta, productIssue } from "./LaneRow";
-import { LANE_CAP, LanesView } from "./Lanes";
+import { LANE_CAP } from "../lib/queries";
+import { LanesView } from "./Lanes";
 
 afterEach(cleanup);
 

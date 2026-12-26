@@ -22,12 +22,16 @@ class MockWS implements SocketLike {
   onclose: SocketLike["onclose"] = null;
   onerror: SocketLike["onerror"] = null;
   sent: string[] = [];
+  /** {"type":"watch"} messages, kept apart from the auth message the other tests assert on */
+  watched: string[][] = [];
   closeCode: number | undefined;
   constructor(public url: string) {
     MockWS.instances.push(this);
   }
   send(d: string) {
-    this.sent.push(d);
+    const m = JSON.parse(d) as { type: string; ranges: string[] };
+    if (m.type === "watch") this.watched.push(m.ranges);
+    else this.sent.push(d);
   }
   close(code?: number) {
     this.closeCode = code;
@@ -201,6 +205,73 @@ describe("url and auth", () => {
     expect(last().sent).toEqual([]);
     expect(q.ctl.getState().status).toBe("live");
     q.ctl.stop();
+  });
+});
+
+describe("pushed dashboard data", () => {
+  const push = (seq: number, dash: unknown, o: object = {}) =>
+    last().msg({ type: "updated", what: ["lanes"], seq, audience: "user", dash, ...o });
+
+  test("the socket says which ranges the page shows, again after a range change", async () => {
+    const r = await live();
+    expect(last().watched).toEqual([["7d"]]);
+    const off = new QueryObserver(r.qc, { queryKey: qk.summary("30d"), queryFn: () => 1 }).subscribe(() => undefined);
+    expect(last().watched.at(-1)).toEqual(["7d", "30d"]);
+    off();
+    expect(last().watched.at(-1)).toEqual(["7d"]);
+    r.ctl.stop();
+  });
+
+  test("pushed data lands without a request; a changed part without data is fetched; the rest stays", async () => {
+    const r = await live();
+    const before = { ...r.counts };
+    push(1, { "7d": { changed: ["summary", "geo"], data: { summary: { new_kev: 9 } } } });
+    expect(r.qc.getQueryData(qk.summary("7d"))).toEqual({ new_kev: 9 });
+    await vi.advanceTimersByTimeAsync(600);
+    for (const k of ["summary", "lanes", "volume", "loud"]) expect(r.counts[k]).toBe(before[k]);
+    for (const k of ["geo", "country", "cve", "cves"]) expect(r.counts[k]).toBe(before[k] + 1);
+    r.ctl.stop();
+  });
+
+  test("a gap in seq refetches everything; so does guest data in a signed-in tab", async () => {
+    const r = await live();
+    const none = { "7d": { changed: [], data: {} } };
+    push(1, none);
+    await vi.advanceTimersByTimeAsync(600);
+    const before = { ...r.counts };
+    push(2, none);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(r.counts.summary).toBe(before.summary);
+    push(4, none);
+    await vi.advanceTimersByTimeAsync(600);
+    for (const k of ["summary", "lanes", "loud", "geo"]) expect(r.counts[k]).toBe(before[k] + 1);
+    push(5, none, { audience: "anon" });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(r.counts.summary).toBe(before.summary + 2);
+    r.ctl.stop();
+  });
+
+  test("while a refetch is owed, later pushes for that part are not applied to the outdated copy", async () => {
+    const r = await live();
+    const before = r.counts.summary;
+    push(1, { "7d": { changed: ["summary"], data: {} } });
+    push(2, { "7d": { changed: ["summary"], data: { summary: { new_kev: 9 } } } });
+    expect(r.qc.getQueryData(qk.summary("7d"))).toBe(before);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(r.counts.summary).toBe(before + 1);
+    r.ctl.stop();
+  });
+
+  test("spread delays the refetch by up to that many seconds", async () => {
+    const r = await live();
+    const before = r.counts.summary;
+    r.rnd.v = 0.5;
+    last().msg({ type: "updated", what: ["lanes"], spread: 20 });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(r.counts.summary).toBe(before);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(r.counts.summary).toBe(before + 1);
+    r.ctl.stop();
   });
 });
 

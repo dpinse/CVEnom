@@ -304,8 +304,8 @@ def test_slow_consumer_does_not_block_others():
     hub.queues.update({slow, fast})
     for i in range(routes_ws.WS_QUEUE_MAX):
         slow.put_nowait(f"old{i}")
-    hub.fan_out("new")  # must not raise or block
-    assert fast.get_nowait() == "new"
+    hub.fan_out({"type": "updated", "what": ["lanes"]})  # must not raise or block
+    assert json.loads(fast.get_nowait()) == {"type": "updated", "what": ["lanes"]}
     assert slow.qsize() == routes_ws.WS_QUEUE_MAX and slow.get_nowait() == "old0"
 
 
@@ -429,3 +429,56 @@ def test_relayed_message_with_no_known_what_is_dropped(db_session, server):
                 with Pumper(server, json.dumps({"type": "updated", "what": "lanes"})):
                     with Pumper(server, UPDATED):
                         assert json.loads(ws.receive_text()) == {"type": "updated", "what": ["lanes"]}
+
+
+# ----------------------------------------------- pushed dashboard data
+
+
+def _dash_message(server_what=("lanes",)):
+    block = {"user": {"changed": ["summary"], "data": {"summary": {"for": "user"}}},
+             "anon": {"changed": ["summary"], "data": {"summary": {"for": "anon"}}}}
+    return json.dumps({"type": "updated", "what": list(server_what), "seq": 4, "dash": {"7d": block, "30d": block}})
+
+
+def _first_with(ws, key):
+    for _ in range(40):
+        msg = json.loads(ws.receive_text())
+        if key in msg:
+            return msg
+    raise AssertionError(f"no message with {key}")
+
+
+def test_watching_socket_gets_its_ranges_and_audience_only(db_session, server):
+    token, _ = token_for(db_session)
+    with TestClient(make_app(db_session, server, public_read=False)) as c:
+        with c.websocket_connect("/api/ws/live") as ws:
+            ws.send_text(json.dumps({"type": "auth", "token": token}))
+            ws.send_text(json.dumps({"type": "watch", "ranges": ["7d", "evil", 3]}))
+            with Pumper(server, _dash_message()):
+                msg = _first_with(ws, "dash")
+    assert msg == {"type": "updated", "what": ["lanes"], "seq": 4, "audience": "user",
+                   "dash": {"7d": {"changed": ["summary"], "data": {"summary": {"for": "user"}}}}}
+
+
+def test_public_socket_gets_guest_data_even_with_a_token(db_session, server):
+    token, _ = token_for(db_session)
+    with TestClient(make_app(db_session, server, public_read=True)) as c:
+        with c.websocket_connect("/api/ws/live") as ws:
+            ws.send_text(json.dumps({"type": "auth", "token": token}))
+            ws.send_text(json.dumps({"type": "watch", "ranges": ["7d"]}))
+            with Pumper(server, _dash_message()):
+                msg = _first_with(ws, "dash")
+    assert msg["audience"] == "anon" and msg["dash"]["7d"]["data"] == {"summary": {"for": "anon"}}
+
+
+def test_spread_grows_with_open_tabs():
+    hub = routes_ws.Hub()
+    q = hub.queues
+    import asyncio
+
+    one = asyncio.Queue()
+    q.add(one)
+    for total, want in ((9, None), (200, 20), (5000, 60)):
+        hub.total = total
+        hub.fan_out({"type": "updated", "what": ["lanes"]})
+        assert json.loads(one.get_nowait()).get("spread") == want

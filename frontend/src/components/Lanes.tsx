@@ -2,15 +2,12 @@ import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { RateLimited } from "../lib/api";
 import { DEFAULT_RANGE, RANGE_LABEL, type RangeKey } from "../lib/range";
-import { errorRefetchMs, nextRetryAt, pollsAfterError, useLanes, useLoudStories } from "../lib/queries";
+import { LANE_CAP, errorRefetchMs, nextRetryAt, pollsAfterError, useLanes, useLoudStories } from "../lib/queries";
 import { useSelection, type Selection } from "../lib/selection";
 import type { CveItem, Lane, LanesOut, LoudStory } from "../lib/types";
 import { useNow } from "../lib/useNow";
 import { LaneRow, StoryRow } from "./LaneRow";
 
-/** Rows each lane loads (the API maximum) and renders; the lane scrolls through all of them.
- * The alert bar reads the same query, so the two share one cache entry. */
-export const LANE_CAP = 100;
 /** Rows a lane shows before it scrolls (sets the lane's visible height). */
 export const LANE_ROWS = 5;
 

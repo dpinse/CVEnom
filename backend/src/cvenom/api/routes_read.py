@@ -22,17 +22,16 @@ from cvenom.readmodels import (
     AddedKey,
     SortKey,
     country_activity,
+    cve_item,
     cve_search_filters,
     cve_search_ids,
     cve_velocity,
-    cve_volume,
     geo_summary,
     last_seen_map,
     loud_stories,
     product_label,
     search_stories,
     story_detail,
-    summary_counts,
 )
 from cvenom.ranges import DEFAULT_RANGE, RANGE_DAYS, RangeKey, range_start
 from cvenom.intel import actors_for_cve
@@ -43,6 +42,7 @@ from cvenom.software import software_items, software_matches
 from cvenom.vendors import product_key, vendor_key, vendor_pred
 from cvenom.watch import user_concerns
 
+from .dashboard import LIST_ROWS, cached_response, lanes_data
 from .deps import (
     RESTRICTED_SOURCES,
     SessionDep,
@@ -124,24 +124,6 @@ def _parse_csv(raw: str | None, allowed: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(keys))
 
 
-def _item(c: Cve, story_count: int, last_seen: datetime | None) -> dict:
-    return {
-        "cve_id": c.cve_id,
-        "cvss": c.cvss,
-        "epss_percentile": c.epss_percentile,
-        "kev": c.kev,
-        "kev_added": c.kev_added,
-        "kev_source": c.kev_source,
-        "poc_badge": c.poc_badge,
-        "patch_available": c.patch_available,
-        "published": c.published,
-        "summary": c.summary,
-        "recent_story_count": story_count,
-        "product": product_label(c),
-        "last_seen": last_seen,
-    }
-
-
 def _recent_counts(
     session: Session, ids: list[str], since: datetime, hidden: frozenset[str] = frozenset()
 ) -> dict[str, int]:
@@ -163,29 +145,15 @@ def _recent_counts(
 
 @router.get("/lanes", response_model=LanesOut)
 def lanes(
+    request: Request,
     range_: Annotated[RangeKey, Query(alias="range")] = DEFAULT_RANGE,
     limit: Annotated[int, Query(ge=1, le=100)] = 5,
     session: Session = SessionDep,
     user: User | None = Depends(current_user),  # gated by the router-level public_or_user
-) -> dict:
-    hidden = restricted_sources(user)  # signed-in requests bypass the response cache
-    # Advisories link CVEs but are not news: they never make a CVE Loud.
-    views = lane_views(session, _now(), range_, hidden | NOT_NEWS)
-    capped = {lane: v[:limit] for lane, v in views.items()}
-    ids = list({v.cve_id for vs in capped.values() for v in vs})
-    rows: dict[str, Cve] = {}
-    if ids:  # ONE query for the fields CveView lacks
-        rows = {c.cve_id: c for c in session.scalars(select(Cve).where(Cve.cve_id.in_(ids)))}
-    seen = last_seen_map(session, ids, hidden)
-    out: dict[str, dict] = {}
-    for lane in Lane:
-        items = []
-        for v in capped.get(lane, []):
-            c = rows.get(v.cve_id)
-            if c is not None:
-                items.append(_item(c, v.recent_story_count, seen.get(c.cve_id)))
-        out[lane.value] = {"total": len(views.get(lane, [])), "items": items}
-    return out
+):
+    if limit == LIST_ROWS:
+        return cached_response(request, session, "lanes", range_, user, _now())
+    return lanes_data(session, _now(), range_, restricted_sources(user), limit)
 
 
 def _legacy_conds(
@@ -329,7 +297,7 @@ def search_cves(
     counts = _recent_counts(session, ids, _loud_since(), hidden | NOT_NEWS)
     seen = last_seen_map(session, ids, hidden)
     return {
-        "items": [_item(r, counts.get(r.cve_id, 0), seen.get(r.cve_id)) for r in rows],
+        "items": [cve_item(r, counts.get(r.cve_id, 0), seen.get(r.cve_id)) for r in rows],
         "page": page,
         "page_size": page_size,
         "total": total,
@@ -479,7 +447,7 @@ def cve_detail(
     if any(v.get("source") == "OSV" for v in versions):  # OSV republishes GitHub's entries
         versions = [v for v in versions if v.get("source") != "GHSA"]
     return {
-        **_item(c, counts.get(cve_id, 0), seen.get(cve_id)),
+        **cve_item(c, counts.get(cve_id, 0), seen.get(cve_id)),
         "epss": c.epss,
         "affected": c.affected,
         "kev_name": c.kev_name,
@@ -517,28 +485,34 @@ def velocity(
 
 @router.get("/summary", response_model=SummaryOut)
 def summary(
+    request: Request,
     range_: Annotated[RangeKey, Query(alias="range")] = DEFAULT_RANGE,
     session: Session = SessionDep,
-) -> dict:
-    return summary_counts(session, _now(), range_)
+    user: User | None = Depends(current_user),  # gated by the router-level public_or_user
+):
+    return cached_response(request, session, "summary", range_, user, _now())
 
 
 @router.get("/volume", response_model=VolumeOut)
 def volume(
+    request: Request,
     range_: Annotated[RangeKey, Query(alias="range")] = DEFAULT_RANGE,
     session: Session = SessionDep,
-) -> dict:
-    return cve_volume(session, _now(), range_)
+    user: User | None = Depends(current_user),  # gated by the router-level public_or_user
+):
+    return cached_response(request, session, "volume", range_, user, _now())
 
 
 @router.get("/geo", response_model=list[GeoSummaryItem])
 def geo(
+    request: Request,
     window_hours: Annotated[int, Query(ge=1, le=168)] = 24,
     range_: Annotated[RangeKey | None, Query(alias="range")] = None,
     session: Session = SessionDep,
-) -> list[dict]:
+    user: User | None = Depends(current_user),  # gated by the router-level public_or_user
+):
     if range_ is not None:  # range wins over window_hours
-        window_hours = RANGE_DAYS[range_] * 24
+        return cached_response(request, session, "geo", range_, user, _now())
     return geo_summary(session, _now(), window_hours=window_hours)
 
 
@@ -561,11 +535,14 @@ def geo_country(
 
 @router.get("/stories/loud", response_model=list[LoudStory])
 def stories_loud(
+    request: Request,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     range_: Annotated[RangeKey, Query(alias="range")] = DEFAULT_RANGE,
     session: Session = SessionDep,
     user: User | None = Depends(current_user),  # gated by the router-level public_or_user
-) -> list[dict]:
+):
+    if limit == LIST_ROWS:
+        return cached_response(request, session, "loud", range_, user, _now())
     return loud_stories(
         session, _now(), limit=limit, rng=range_,
         exclude_sources=restricted_sources(user) | NOT_NEWS,

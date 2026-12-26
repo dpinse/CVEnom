@@ -71,6 +71,8 @@ export const qk = {
   invites: () => ["invites"] as const,
 };
 
+/** Rows each dashboard lane loads (the API maximum). The server caches and pushes exactly this many. */
+export const LANE_CAP = 100;
 export const STALE_TIME_MS = 30_000;
 export const MAX_RETRIES = 2;
 
