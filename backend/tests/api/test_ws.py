@@ -123,11 +123,11 @@ def test_client_messages_ignored(db_session, server):
                 assert json.loads(ws.receive_text())["type"] == "updated"
 
 
-def test_sixth_connection_closed_4429_and_slot_released(db_session, server):
+def test_connection_over_the_ip_limit_closed_4429_and_slot_released(db_session, server):
     with TestClient(make_app(db_session, server)) as c:
-        with contextlib_stack(c, 5):
+        with contextlib_stack(c, routes_ws.WS_MAX_PER_IP):
             expect_close(c, 4429)
-        # all five released: a new connection is accepted
+        # all released: a new connection is accepted
         with c.websocket_connect("/api/ws/live"):
             pass
     r = fakeredis.FakeRedis(server=server)
@@ -250,7 +250,7 @@ def test_stale_members_pruned_so_new_socket_allowed(db_session, server, monkeypa
     key = "cvenom:ws:ip:testclient"
     clock = [1_000_000.0]
     monkeypatch.setattr(routes_ws, "_now", lambda: clock[0])
-    for i in range(5):  # five fresh sockets that never heartbeat again (killed worker)
+    for i in range(routes_ws.WS_MAX_PER_IP):  # fresh sockets that never heartbeat again (killed worker)
         r.zadd(key, {f"dead{i}": clock[0]})
     with TestClient(make_app(db_session, server)) as c:
         expect_close(c, 4429)  # still fresh: full
@@ -320,7 +320,7 @@ def test_ipv6_same_64_limit_enforced_across_addresses(db_session, server):
     with TestClient(app, client=("2001:db8:1:2::1", 1)) as c1, TestClient(
         app, client=("2001:db8:1:2::2", 1)
     ) as c2:
-        with contextlib_stack(c1, 5):
+        with contextlib_stack(c1, routes_ws.WS_MAX_PER_IP):
             expect_close(c2, 4429)
 
 
