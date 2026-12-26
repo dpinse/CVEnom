@@ -23,7 +23,7 @@ from cvenom.readmodels import (
     SortKey,
     country_activity,
     cve_search_filters,
-    cve_search_order,
+    cve_search_ids,
     cve_velocity,
     cve_volume,
     geo_summary,
@@ -320,17 +320,12 @@ def search_cves(
         sort = "due"
     if sort == "due" and exact_id is None:  # soonest deadline first, KEV only
         conds += [Cve.kev.is_(True), Cve.kev_due.is_not(None)]
-    order = cve_search_order(now, sort, status=status_keys, hidden=hidden | NOT_NEWS)
+    ordered = cve_search_ids(now, sort, conds, status=status_keys, hidden=hidden | NOT_NEWS)
 
     total = session.scalar(select(func.count()).select_from(Cve).where(*conds)) or 0
-    rows = session.scalars(
-        select(Cve)
-        .where(*conds)
-        .order_by(*order)
-        .limit(page_size)
-        .offset((page - 1) * page_size)
-    ).all()
-    ids = [r.cve_id for r in rows]
+    ids = list(session.scalars(ordered.limit(page_size).offset((page - 1) * page_size)))
+    by_id = {c.cve_id: c for c in session.scalars(select(Cve).where(Cve.cve_id.in_(ids)))}
+    rows = [by_id[i] for i in ids if i in by_id]
     counts = _recent_counts(session, ids, _loud_since(), hidden | NOT_NEWS)
     seen = last_seen_map(session, ids, hidden)
     return {

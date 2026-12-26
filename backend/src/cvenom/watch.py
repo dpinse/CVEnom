@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import Text, and_, any_, cast, false, func, not_, or_, select, true
+from sqlalchemy import Text, and_, any_, cast, except_, false, func, not_, or_, select, true
 from sqlalchemy.dialects.postgresql import ARRAY
 
 from cvenom.incidents import Coverage
@@ -78,11 +78,15 @@ def brief_since(user: User | None, now: datetime, *, email: bool = False) -> dat
     return max(*known, now - MAX_BRIEF) if known else now - FIRST_BRIEF
 
 
-def _event_since(kind: str, since: datetime):
+def _event_ids(kind: str, since: datetime):
     """Recorded after ``since``: created_at is when we learned of it, not when it happened."""
-    return Cve.cve_id.in_(select(CveEvent.cve_id).where(
+    return select(CveEvent.cve_id).where(
         CveEvent.kind == kind, CveEvent.created_at > since, CveEvent.occurred_at >= since - RECENT,
-    ))
+    )
+
+
+def _event_since(kind: str, since: datetime):
+    return Cve.cve_id.in_(_event_ids(kind, since))
 
 
 def _scored_since(since: datetime):
@@ -153,6 +157,8 @@ def build_brief(
     mine = concerns(items, runs)
     others = not_(mine) if items or runs else true()
     exploited, exploits = _event_since("kev_added", since), _event_since("poc_published", since)
+    # EXCEPT, not NOT IN: Postgres scans the whole cve table for the latter.
+    exploits_only = Cve.cve_id.in_(except_(_event_ids("poc_published", since), _event_ids("kev_added", since)))
     changed = or_(exploited, exploits, _event_since("epss_crossed", since), _scored_since(since))
 
     def section(limit: int, *conds, order=None) -> dict:
@@ -166,7 +172,7 @@ def build_brief(
         "vendors": section(VENDOR_LIMIT, mine, changed, order=(exploited.desc(), exploits.desc(), *priority_order(now)))
         if items or runs else empty,
         "exploited": section(SECTION_LIMIT, exploited, others),
-        "exploits": section(SECTION_LIMIT, exploits, not_(exploited), others),
+        "exploits": section(SECTION_LIMIT, exploits_only, others),
         "due": section(SECTION_LIMIT, kev_due_within(now), order=(Cve.kev_due, Cve.cve_id)),
     }
     ids = list({c.cve_id for s in sections.values() for c in s["rows"]})

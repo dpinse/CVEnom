@@ -479,20 +479,18 @@ def last_seen_map(
     )
 
 
-def _story_count_since(since: datetime, hidden: frozenset[str]):
+def trending_counts(now: datetime, hidden: frozenset[str]):
+    """(cve_id, n) stories per CVE in the trending window: outer-join it, never count per cve row."""
     return (
-        select(func.count())
-        .select_from(StoryCveLink)
+        select(StoryCveLink.cve_id, func.count().label("n"))
         .join(Story, Story.id == StoryCveLink.story_id)
-        .where(
-            StoryCveLink.cve_id == Cve.cve_id, Story.published >= since, *_visible_story(hidden)
-        )
-        .correlate(Cve)
-        .scalar_subquery()
+        .where(Story.published >= now - timedelta(days=TRENDING_DAYS), *_visible_story(hidden))
+        .group_by(StoryCveLink.cve_id)
+        .subquery()
     )
 
 
-def _hot_expr(now: datetime, hidden: frozenset[str]):
+def _hot_expr(now: datetime, story_count):
     """SQL port of scoring.heat_rank (KEV gate, EPSS, CVSS, recency, news, no-patch)."""
     window = float(get_settings().fresh_window_hours)
     age_h = func.extract("epoch", literal(now, DateTime(timezone=True)) - Cve.published) / 3600.0
@@ -501,7 +499,7 @@ def _hot_expr(now: datetime, hidden: frozenset[str]):
         if window > 0
         else literal(0.0)
     )
-    news = func.least(_story_count_since(now - timedelta(days=TRENDING_DAYS), hidden), 10) * 0.05
+    news = func.least(story_count, 10) * 0.05
     return (
         case((Cve.kev.is_(True), 1000.0), else_=0.0)
         + 100.0 * func.coalesce(Cve.epss_percentile, 0.0)
@@ -616,18 +614,31 @@ def priority_order(now: datetime) -> tuple:
     )
 
 
-def cve_search_order(
-    now: datetime, sort: str, *, status: str | tuple[str, ...] = "all", hidden: frozenset[str] = frozenset()
-) -> tuple:
+def cve_search_ids(
+    now: datetime, sort: str, conds: list, *, status: str | tuple[str, ...] = "all", hidden: frozenset[str] = frozenset()
+):
+    """Ordered CVE ids matching `conds`. Ids only: sorting whole rows drags their large JSONB columns along."""
+    stmt = select(Cve.cve_id).where(*conds)
+    if sort not in ("hot", "trending"):
+        return stmt.order_by(*_search_order(now, sort, status))
+    counts = trending_counts(now, hidden)
+    return stmt.outerjoin(counts, counts.c.cve_id == Cve.cve_id).order_by(
+        *_news_order(now, sort, func.coalesce(counts.c.n, 0))
+    )
+
+
+def _news_order(now: datetime, sort: str, story_count) -> tuple:
     if sort == "hot":
-        return (_hot_expr(now, hidden).desc(), Cve.cve_id)
-    if sort == "trending":
-        return (
-            _story_count_since(now - timedelta(days=TRENDING_DAYS), hidden).desc(),
-            Cve.epss_percentile.desc().nulls_last(),
-            Cve.published.desc().nulls_last(),
-            Cve.cve_id,
-        )
+        return (_hot_expr(now, story_count).desc(), Cve.cve_id)
+    return (
+        story_count.desc(),
+        Cve.epss_percentile.desc().nulls_last(),
+        Cve.published.desc().nulls_last(),
+        Cve.cve_id,
+    )
+
+
+def _search_order(now: datetime, sort: str, status: str | tuple[str, ...]) -> tuple:
     if sort == "priority":
         return priority_order(now)
     if sort == "due":

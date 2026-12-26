@@ -8,6 +8,7 @@ import re
 import unicodedata
 from collections import Counter
 from datetime import timedelta
+from itertools import combinations
 
 from sqlalchemy import func, select
 
@@ -89,7 +90,11 @@ class Coverage:
     def groups(self) -> list[tuple[int, list[int]]]:
         """(lead, the rest), most covered first; each story in one group. Direct links only, so a chain of
         half-related stories does not merge into one."""
-        near = {i: self.around(i) for i in range(len(self.stories))}
+        near: dict[int, list[int]] = {i: [] for i in range(len(self.stories))}
+        for i, j in combinations(near, 2):  # same() is symmetric: test each pair once
+            if self.same(i, j):
+                near[i].append(j)
+                near[j].append(i)
         out: list[tuple[int, list[int]]] = []
         taken: set[int] = set()
         for i in sorted(near, key=lambda i: (-len(near[i]), i)):
