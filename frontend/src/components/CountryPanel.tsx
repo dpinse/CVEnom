@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "../lib/api";
-import { useGeo, useCountry, useLanes } from "../lib/queries";
+import { LANE_CAP, useGeo, useCountry, useLanes } from "../lib/queries";
 import { RANGE_LABEL, type RangeKey } from "../lib/range";
 import { relTime } from "../lib/relTime";
 import { useSelection } from "../lib/selection";
@@ -16,7 +16,6 @@ import { GeoAttribution, KindSwatch } from "./GlobeChrome";
 import { useGlobe } from "./GlobeContext";
 import { countryName, countryTotals, isGeoKind, KIND_LABEL, rankCountries } from "./geoSummary";
 import { laneMeta, productIssue, severityOf } from "./LaneRow";
-import { LANE_CAP } from "./Lanes";
 import { isRansomwareSource, RansomwareCredit } from "./RansomwareCredit";
 
 export const TOP_COUNTRIES = 8;

@@ -57,4 +57,4 @@ def _no_live_publish(monkeypatch):
     """run_collector must never reach a real Redis from the test suite."""
     import cvenom.tasks
 
-    monkeypatch.setattr(cvenom.tasks, "_publish_live", lambda what: None)
+    monkeypatch.setattr(cvenom.tasks, "_publish_live", lambda what, session_factory=None: None)

@@ -9,6 +9,7 @@ import time
 import traceback
 import uuid
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -112,8 +113,17 @@ def _release(lock: CollectorLock, name: str) -> None:
         log.warning("lock release failed for %s: %s", name, type(exc).__name__)
 
 
-def _publish_live(what: list[str]) -> None:
-    live.publish(_default_redis_client(), what)
+def _publish_live(what: list[str], session_factory=session_scope) -> bool:
+    """False: nothing any page shows has changed, so nothing was sent."""
+    from cvenom.api import dashboard  # the API package; only needed once data has arrived
+
+    redis = _default_redis_client()
+    try:
+        return dashboard.refresh(session_factory, redis, what, datetime.now(timezone.utc))
+    except Exception as exc:
+        log.warning("dashboard refresh failed: %s", type(exc).__name__)
+        live.publish(redis, what)  # tabs fetch everything themselves
+        return True
 
 
 def run_collector(name: str, *, session_factory=session_scope, lock: CollectorLock | None = None,
@@ -162,13 +172,13 @@ def run_collector(name: str, *, session_factory=session_scope, lock: CollectorLo
             persisted = persist_events(session, events, source_default=name)
             row.last_run = started_at
             row.state = collector.state
+            what = live.drop_unchanged(session, live.what_changed(result))
         summary.update(ok=True, cves=len(result.cves), stories=len(result.stories), events=events,
                        events_persisted=persisted)
-        what = live.what_changed(result)
         if what:  # after commit; best effort, never changes the result
             try:
-                (publisher or _publish_live)(what)
-                summary["published"] = True
+                publish = publisher or partial(_publish_live, session_factory=session_factory)
+                summary["published"] = publish(what) is not False
             except Exception as exc:
                 log.warning("live publish failed: %s", type(exc).__name__)
         return summary

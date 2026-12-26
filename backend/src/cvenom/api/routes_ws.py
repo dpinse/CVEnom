@@ -28,6 +28,7 @@ from fastapi.concurrency import run_in_threadpool
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 from cvenom.live import CHANNEL
+from cvenom.ranges import RANGE_DAYS
 
 from .deps import resolve_access
 from .middleware import client_ip
@@ -41,6 +42,9 @@ WS_PING_S = 30.0
 WS_MAX_PER_IP = 5
 WS_MAX_TOTAL = 200
 WS_QUEUE_MAX = 16
+# Tabs refetch over total/TABS_PER_S seconds after an update instead of all at once.
+TABS_PER_S = 10
+MAX_SPREAD_S = 60
 WS_AUTH_MAX_BYTES = 4096
 IP_KEY = "cvenom:ws:ip:"
 PING = '{"type":"ping"}'
@@ -83,8 +87,18 @@ def _bucket(ip: str) -> str:
     return str(addr)
 
 
-def _relay_payload(data) -> str | None:
-    """Re-serialize a pub/sub message to the fixed client shape, or None to drop
+class View:
+    """What one socket's page shows: who it is for, and the ranges it asked to be sent."""
+
+    __slots__ = ("audience", "ranges")
+
+    def __init__(self, audience: str) -> None:
+        self.audience = audience
+        self.ranges: frozenset[str] = frozenset()
+
+
+def _relay_payload(data) -> dict | None:
+    """Rebuild a pub/sub message in the fixed client shape, or None to drop
     it. Never forwards the raw string: only known `what` values reach clients."""
     if isinstance(data, bytes):
         data = data.decode("utf-8", "replace")
@@ -100,7 +114,22 @@ def _relay_payload(data) -> str | None:
     kept = [w for w in what if isinstance(w, str) and w in LIVE_WHAT]
     if not kept:
         return None
-    return json.dumps({"type": "updated", "what": kept}, separators=(",", ":"))
+    out: dict = {"type": "updated", "what": kept}
+    if isinstance(parsed.get("seq"), int) and isinstance(parsed.get("dash"), dict):
+        out.update(seq=parsed["seq"], dash=parsed["dash"])
+    return out
+
+
+def _for_view(msg: dict, view: View | None, spread: int) -> str:
+    """The message one kind of page gets: only its own ranges and audience. ``spread``: seconds over
+    which the tabs should space out whatever they fetch."""
+    out = {k: v for k, v in msg.items() if k != "dash"}
+    if spread:
+        out["spread"] = spread
+    if view is not None and view.ranges and "dash" in msg:
+        out["audience"] = view.audience
+        out["dash"] = {r: msg["dash"][r][view.audience] for r in sorted(view.ranges) if r in msg["dash"]}
+    return json.dumps(out, separators=(",", ":"))
 
 
 async def _safe_close(ws: WebSocket, code: int) -> None:
@@ -115,29 +144,38 @@ class Hub:
     def __init__(self) -> None:
         self.total = 0
         self.queues: set[asyncio.Queue] = set()
+        self.views: dict[asyncio.Queue, View] = {}
         self.task: asyncio.Task | None = None
 
-    def register(self, redis) -> asyncio.Queue:
+    def register(self, redis, view: View) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=WS_QUEUE_MAX)
         self.queues.add(q)
+        self.views[q] = view
         if self.task is None or self.task.done():
             self.task = asyncio.create_task(self._subscriber(redis))
         return q
 
     async def unregister(self, q: asyncio.Queue) -> None:
         self.queues.discard(q)
+        self.views.pop(q, None)
         if not self.queues and self.task is not None:
             task, self.task = self.task, None
             task.cancel()
             with anyio.CancelScope(shield=True):
                 await asyncio.gather(task, return_exceptions=True)
 
-    def fan_out(self, data: str) -> None:
+    def fan_out(self, msg: dict) -> None:
+        spread = min(MAX_SPREAD_S, self.total // TABS_PER_S)
+        built: dict = {}  # pages showing the same thing share one string
         for q in list(self.queues):
+            view = self.views.get(q)
+            kind = view and (view.audience, view.ranges)
+            if kind not in built:
+                built[kind] = _for_view(msg, view, spread)
             try:
-                q.put_nowait(data)
+                q.put_nowait(built[kind])
             except asyncio.QueueFull:
-                pass  # slow consumer: a dropped "please refetch" hint is harmless
+                pass  # slow consumer: the gap in seq makes the tab refetch
 
     async def _subscriber(self, redis) -> None:
         backoff = 1.0
@@ -236,12 +274,29 @@ async def _relay(ws: WebSocket, q: asyncio.Queue, redis, key: str, member: str |
         await ws.send_text(data)
 
 
-async def _drain(ws: WebSocket) -> None:
-    """Read and ignore client messages; nothing is retained."""
+def _watched_ranges(msg: dict) -> frozenset[str] | None:
+    """The ranges in a {"type":"watch","ranges":[...]} message; None for any other message."""
+    text = msg.get("text")
+    if text is None or _msg_size(msg) > WS_AUTH_MAX_BYTES:
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or data.get("type") != "watch" or not isinstance(data.get("ranges"), list):
+        return None
+    return frozenset(r for r in data["ranges"] if isinstance(r, str) and r in RANGE_DAYS)
+
+
+async def _drain(ws: WebSocket, view: View) -> None:
+    """Read client messages: only which ranges the page shows is kept."""
     while True:
         msg = await ws.receive()
         if msg["type"] == "websocket.disconnect":
             return
+        ranges = _watched_ranges(msg)
+        if ranges is not None:
+            view.ranges = ranges
 
 
 async def _watch_session(app, token: str, exp: int) -> None:
@@ -329,7 +384,9 @@ async def live(ws: WebSocket) -> None:
                 await _safe_close(ws, 4401)
                 return
 
-        queue = hub.register(redis)
+        # On a public server a token is never checked here, so every socket gets the guest data.
+        view = View("anon" if auth is None else "user")
+        queue = hub.register(redis, view)
         outcome = {"code": 1000}
 
         async def run(coro_fn, *args, code=None):
@@ -346,7 +403,7 @@ async def live(ws: WebSocket) -> None:
 
         async with anyio.create_task_group() as tg:
             tg.start_soon(partial(run, _relay, ws, queue, redis, key, member))
-            tg.start_soon(partial(run, _drain, ws))
+            tg.start_soon(partial(run, _drain, ws, view))
             if auth is not None:
                 exp, token = auth
                 tg.start_soon(partial(run, _watch_session, app, token, exp, code=4401))

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime
 
 from fastapi import Depends, HTTPException, Request
@@ -14,7 +14,14 @@ from cvenom.models import User
 from .middleware import client_ip  # noqa: F401  (re-exported)
 
 
-def get_session(request: Request) -> Iterator[Session]:
+async def db_slot(request: Request) -> AsyncIterator[None]:
+    """Wait here, holding no thread, until the database has room (see db.API_DB_SLOTS)."""
+    async with request.app.state.db_slots:
+        yield
+
+
+# scope: the slot is given back right after the session closes, not after a slow client reads the response.
+def get_session(request: Request, _slot: None = Depends(db_slot, scope="function")) -> Iterator[Session]:
     with request.app.state.session_factory() as s:
         yield s
 

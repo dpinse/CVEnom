@@ -12,10 +12,19 @@ from cvenom.schemas import MAX_AFFECTED_VERSIONS, MAX_POCS, NormalizedCve
 from cvenom.vendors import derive_keys, merge_keys
 
 
+POOL_SIZE = 5
+MAX_OVERFLOW = 10
+# API requests using the database at once (deps.db_slot). Below the pool's size: a request that waits
+# for a connection holds a worker thread, and the connection's holder needs a thread to give it back,
+# so without this a burst deadlocks. The rest of the pool serves the WebSocket's token checks.
+API_DB_SLOTS = POOL_SIZE + MAX_OVERFLOW - 3
+
+
 @lru_cache
 def get_engine() -> Engine:
     # hide_parameters: DB errors (logged) never echo bound values such as emails/hashes.
-    return create_engine(get_settings().database_url, pool_pre_ping=True, hide_parameters=True)
+    return create_engine(get_settings().database_url, pool_pre_ping=True, hide_parameters=True,
+                         pool_size=POOL_SIZE, max_overflow=MAX_OVERFLOW)
 
 
 @lru_cache
