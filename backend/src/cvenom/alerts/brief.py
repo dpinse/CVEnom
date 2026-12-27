@@ -1,19 +1,20 @@
-"""The daily brief as a plain-text email, sent at each user's chosen local hour."""
+"""The daily brief as an email, sent at each user's chosen local hour."""
 
 from __future__ import annotations
 
-import html
 import logging
 from datetime import datetime
+from itertools import groupby
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, update
 
-from cvenom.alerts.email import send_text
+from cvenom.alerts import template
+from cvenom.alerts.email import send_mail
 from cvenom.alerts.sinks import SinkError
+from cvenom.alerts.template import one_line, product_name
 from cvenom.config import get_settings
 from cvenom.models import Cve, User
-from cvenom.readmodels import product_label
 from cvenom.schemas import NOT_NEWS
 from cvenom.watch import build_brief
 
@@ -22,7 +23,6 @@ log = logging.getLogger(__name__)
 # A failed or late email is retried for this long after the chosen hour, then waits for tomorrow's,
 # which covers the missed day as well.
 SEND_WINDOW_H = 3
-LINE_MAX = 200
 # ransomware.live posts are never brief headlines (see api.routes_watch.brief).
 _EXCLUDED = NOT_NEWS | {"ransomware.live"}
 
@@ -37,18 +37,12 @@ def is_due(user: User, now: datetime) -> bool:
     return user.brief_emailed_at is None or user.brief_emailed_at.astimezone(tz).date() < local.date()
 
 
-def one_line(text: str | None) -> str:
-    """Stored text is HTML-escaped and may hold line breaks that would fake a section."""
-    line = " ".join(html.unescape(text or "").split())
-    return line if len(line) <= LINE_MAX else line[: LINE_MAX - 1].rstrip() + "…"
-
-
-def cve_lines(c: Cve, why: str, app_url: str | None) -> list[str]:
+def cve_lines(c: Cve, why: str, app_url: str | None, *, summary: bool = True) -> list[str]:
     score = f"CVSS {c.cvss}" if c.cvss is not None else ""
     lines = [
-        " - ".join(x for x in (c.cve_id, one_line(product_label(c)), score) if x),
+        " - ".join(x for x in (c.cve_id, product_name(c), score) if x),
         why and f"  {why}",
-        c.summary and f"  {one_line(c.summary)}",
+        c.summary and (summary or not product_name(c)) and f"  {one_line(c.summary)}",
         app_url and f"  {app_url}/threats/{c.cve_id}",
     ]
     return [*(x for x in lines if x), ""]
@@ -63,22 +57,30 @@ def _reason(r: dict, c: Cve) -> str:
     }[r["kind"]]
 
 
-def render(data: dict, app_url: str | None) -> tuple[str, str] | None:
-    """(subject, body), or None when nothing changed. Deadlines alone do not count: they repeat all week."""
+def render(data: dict, app_url: str | None, today: datetime) -> tuple[str, str, str] | None:
+    """(subject, text, html), or None when nothing changed. Deadlines alone do not count: they repeat all week."""
     sections = data["sections"]
     mine, exploited = sections["vendors"]["total"], sections["exploited"]["total"]
     if not (mine or exploited or sections["exploits"]["total"] or data["stories"] or data["breaches"]):
         return None
-    out = [f"What changed since {data['since']:%a %d %b, %H:%M} UTC", ""]
+    since = f"What changed since {data['since']:%a %d %b, %H:%M} UTC"
+    out = [since, ""]
+    # Descriptions only for the user's own vendors and software: the rest link to theirs.
+    counts = [f"{n} {what}" for n, what in (
+        (exploited, "newly exploited"), (sections["exploits"]["total"], "new public exploits"),
+        (sections["due"]["total"], "patch deadlines this week")) if n]
+    page = [f"<p>{since}{': ' + ', '.join(counts) if counts else ''}.</p>"]
     for name, title in (
-        ("vendors", "YOUR VENDORS AND SOFTWARE"), ("exploited", "NEWLY EXPLOITED"),
-        ("exploits", "NEW PUBLIC EXPLOITS"), ("due", "PATCH DEADLINES THIS WEEK"),
+        ("vendors", "Your vendors and software"), ("exploited", "Newly exploited"),
+        ("exploits", "New public exploits"), ("due", "Patch deadlines this week"),
     ):
         s = sections[name]
         if not s["rows"]:
             continue
         shown = len(s["rows"])
-        out += [f"{title} ({shown} of {s['total']})" if s["total"] > shown else f"{title} ({shown})", ""]
+        note = f"{shown} of {s['total']}" if s["total"] > shown else f"{shown}"
+        out += [f"{title.upper()} ({note})", ""]
+        rows: list[str] = []
         for c in s["rows"]:
             # one clause per kind: two KEV catalogues are one change
             why: dict[str, str] = {}
@@ -86,16 +88,32 @@ def render(data: dict, app_url: str | None) -> tuple[str, str] | None:
                 why.setdefault(r["kind"], _reason(r, c))
             runs = f"You run {', '.join(data['runs'][c.cve_id])}" if c.cve_id in data["runs"] else ""
             text = f"patch by {c.kev_due:%a %d %b}" if name == "due" else ", ".join(why.values())
-            out += cve_lines(c, ". ".join(x for x in (text[:1].upper() + text[1:], runs) if x), app_url)
+            text = text[:1].upper() + text[1:]
+            own = name == "vendors"
+            out += cve_lines(c, ". ".join(x for x in (text, runs) if x), app_url, summary=own)
+            shown_why = runs if name == "due" else ". ".join(x for x in (text, runs) if x)
+            rows.append(template.cve_row(c, shown_why, app_url, summary=own))
+        if name == "due":  # one heading per date, in the query's date order
+            page.append(template.section(title, "".join(
+                f"<h3>Patch by {day:%a %d %b}</h3>{template.table(r for _, r in group)}"
+                for day, group in groupby(zip(s["rows"], rows, strict=True), key=lambda x: x[0].kev_due)), note))
+        else:
+            page.append(template.section(title, template.table(rows), note))
     if data["breaches"]:
         out += ["DATA BREACHES AT YOUR VENDORS (haveibeenpwned.com)", ""]
         for s in data["breaches"]:
             out += [one_line(s["title"]), f"  {s['url']}", ""]
+        page.append(template.section("Data breaches at your vendors", template.table(
+            template.story_row(s, "haveibeenpwned.com") for s in data["breaches"])))
     if data["stories"]:
         out += ["IN THE NEWS", ""]
+        news = []
         for s in data["stories"]:
             more = f", {s['coverage']} articles" if s["coverage"] > 1 else ""
-            out += [f"{one_line(s['title'])} ({one_line(s['source'])}{more})", f"  {s['url']}", ""]
+            source = f"{one_line(s['source'])}{more}"
+            out += [f"{one_line(s['title'])} ({source})", f"  {s['url']}", ""]
+            news.append(template.story_row(s, source))
+        page.append(template.section("In the news", template.table(news)))
     out += ["--", "You asked CVEnom for this email. Change the time or turn it off on the Brief page"
             + (f": {app_url}/brief" if app_url else ".")]
     if mine:
@@ -104,10 +122,15 @@ def render(data: dict, app_url: str | None) -> tuple[str, str] | None:
         head = f"{exploited} newly exploited"
     else:
         head = "nothing newly exploited"
-    return f"[CVEnom] Daily brief: {head}", "\n".join(out) + "\n"
+    if app_url:
+        page.append(template.button("Open the brief", f"{app_url}/brief"))
+    change = "Change the time or turn it off on the Brief page"
+    footer = f"You asked CVEnom for this email. {template.link(change, f'{app_url}/brief') if app_url else change}."
+    return (f"[CVEnom] Daily brief: {head}", "\n".join(out) + "\n",
+            template.page("Daily brief", today, head[:1].upper() + head[1:], "".join(page), footer))
 
 
-def send_due(session_factory, now: datetime, send=send_text) -> dict:
+def send_due(session_factory, now: datetime, send=send_mail) -> dict:
     """Each user's email is claimed (and committed) before it is sent: a crash skips one, never repeats it."""
     counts = {"sent": 0, "failed": 0}
     settings = get_settings()
@@ -122,7 +145,8 @@ def send_due(session_factory, now: datetime, send=send_text) -> dict:
                 if user is None or not is_due(user, now):
                     continue
                 to, before = user.email, user.brief_emailed_at
-                message = render(build_brief(session, user, now, _EXCLUDED, email=True), settings.app_url)
+                message = render(build_brief(session, user, now, _EXCLUDED, email=True), settings.app_url,
+                                 now.astimezone(ZoneInfo(user.brief_tz)))
                 user.brief_emailed_at = now
             if message is None:
                 continue

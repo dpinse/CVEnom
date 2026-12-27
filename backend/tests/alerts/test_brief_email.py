@@ -83,17 +83,21 @@ def test_email_leads_with_followed_vendors_and_is_sent_once(db_session, run):
     kev(db_session, 1, hour, cvss=9.8, vendor_keys=["citrix"], affected=["Citrix NetScaler"],
         summary="a &lt;b&gt;\n\nNEWLY EXPLOITED", kev_due=date(2026, 12, 24))
     kev(db_session, 2, hour, vendor_keys=["cisco"])
-    [(to, subject, body)], counts = run()
+    [(to, subject, body, page)], counts = run()
     assert (to, counts) == ("u@example.com", {"sent": 1, "failed": 0})
     assert subject == "[CVEnom] Daily brief: 1 change for your vendors and software"
     assert "CVE-2026-0001 - Citrix NetScaler - CVSS 9.8\n  Added to CISA KEV, rated 9.8 (CVSS)\n  a <b> NEWLY EXPLOITED\n" in body
     assert "https://cvenom.example.com/threats/CVE-2026-0001\n" in body
     assert body.index("YOUR VENDORS AND SOFTWARE (1)") < body.index("NEWLY EXPLOITED (1)") < body.index("CVE-2026-0002")
+    # the page: stored text is escaped exactly once, deadlines sit under their date
+    assert "a &lt;b&gt; NEWLY EXPLOITED" in page and "<b> NEWLY" not in page
+    assert "<h3>Patch by Thu 24 Dec</h3>" in page and "Tue 22 Dec 2026" in page
+    assert page.count('href="https://cvenom.example.com/threats/CVE-2026-0001"') == 2
     assert run(NOON + timedelta(minutes=10))[0] == []
     # reading the brief on the site is separate, and tomorrow's email does not repeat today's
     assert u.brief_seen_at is None
     kev(db_session, 3, NOON + timedelta(hours=5))
-    [(_, _, body)], _ = run(NOON + timedelta(days=1))
+    [(_, _, body, _)], _ = run(NOON + timedelta(days=1))
     assert "CVE-2026-0003" in body and "CVE-2026-0002" not in body
 
 
@@ -119,3 +123,24 @@ def test_nobody_is_mailed_without_consent_news_or_smtp(db_session, run, monkeypa
     monkeypatch.delenv("SMTP_HOST")
     get_settings.cache_clear()
     assert run()[0] == []
+
+
+@pytest.mark.parametrize("stored,shown", [
+    ("XWiki XWiki Platform", "XWiki Platform"), ("Six Apart Six Apart Movable", "Six Apart Movable"),
+    ("Adobe experience_manager", "Adobe experience manager"), ("forgejo forgejo", "forgejo"), ("Citrix", "Citrix"),
+])
+def test_product_name_drops_a_repeated_vendor(stored, shown):
+    from cvenom.alerts.template import product_name
+    assert product_name(Cve(cve_id="CVE-2026-0001", affected=[stored])) == shown
+
+
+def test_descriptions_are_only_for_your_own_and_a_full_brief_stays_small(db_session, run):
+    user(db_session)
+    for n in range(1, 30):
+        kev(db_session, n, NOON - timedelta(hours=1), cvss=9.8, affected=["Acme Widget"], summary="long " * 60,
+            kev_due=date(2026, 12, 24))
+    kev(db_session, 30, NOON - timedelta(hours=1), cvss=10.0, summary="what it is")
+    [(_, _, body, page)], _ = run()
+    assert "long long" not in page and "long long" not in body
+    assert "what it is" in page  # no product name: the description is all there is
+    assert len(page.encode()) < 20_000  # Gmail clips at 102 KB

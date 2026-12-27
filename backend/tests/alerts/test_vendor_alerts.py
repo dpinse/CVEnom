@@ -55,10 +55,10 @@ def exploited(db, n, vendor="citrix", *, new=True, **kw):
 def go(factory, now=NOW, fail=()):
     mails = []
 
-    def send(to, subject, body):
+    def send(to, subject, body, page):
         if to in fail:
             raise SinkError("smtp error: X")
-        mails.append((to, subject, body))
+        mails.append((to, subject, body, page))
 
     dispatch_once(factory, now, {})
     counts = vendors.send_alerts(factory, now, send)
@@ -78,6 +78,9 @@ def test_only_opted_in_followers_are_mailed_and_only_once(db_session, factory):
     assert mails[0][1] == "[CVEnom] Exploited: Citrix NetScaler, CVE-2026-0001"
     assert ("CVE-2026-0001 - Citrix NetScaler - CVSS 9.8\n  Added to CISA KEV, patch by Thu 24 Dec\n"
             "  Flaw in NetScaler <ADC>\n  https://cvenom.example.com/threats/CVE-2026-0001\n") in mails[0][2]
+    page = mails[0][3]
+    assert "<h1>Citrix NetScaler is being exploited</h1>" in page and "Flaw in NetScaler &lt;ADC&gt;" in page
+    assert "Added to CISA KEV, patch by Thu 24 Dec" in page
     exploited(db_session, 1, new=False)  # the second KEV catalogue
     assert go(factory, NOW + timedelta(minutes=5))[0] == []
 

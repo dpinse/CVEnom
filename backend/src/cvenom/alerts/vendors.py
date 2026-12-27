@@ -8,12 +8,12 @@ from datetime import datetime, timedelta
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from cvenom.alerts.brief import cve_lines, one_line
-from cvenom.alerts.email import send_text
+from cvenom.alerts import template
+from cvenom.alerts.brief import cve_lines
+from cvenom.alerts.email import send_mail
 from cvenom.alerts.sinks import SinkError
 from cvenom.config import get_settings
 from cvenom.models import Cve, User, WatchAlert
-from cvenom.readmodels import product_label
 from cvenom.watch import user_concerns
 
 log = logging.getLogger(__name__)
@@ -37,23 +37,35 @@ def queue_alerts(session, cve_ids: list[str], now: datetime) -> None:
             )
 
 
-def render(cves: list[Cve], app_url: str | None) -> tuple[str, str]:
+def render(cves: list[Cve], app_url: str | None, now: datetime) -> tuple[str, str, str]:
+    name = template.product_name(cves[0])
     if len(cves) == 1:
-        subject = f"[CVEnom] Exploited: {one_line(product_label(cves[0])) or 'a product you use'}, {cves[0].cve_id}"
+        subject = f"[CVEnom] Exploited: {name or 'a product you use'}, {cves[0].cve_id}"
+        heading = f"{name or cves[0].cve_id} is being exploited"
     else:
-        subject = f"[CVEnom] {len(cves)} newly exploited CVEs for your vendors and software"
+        heading = f"{len(cves)} newly exploited CVEs for your vendors and software"
+        subject = f"[CVEnom] {heading}"
     out = ["Known to be exploited, for vendors you follow or software you run:", ""]
+    rows = []
     for c in cves:
         why = "Added to CISA KEV" if c.kev_source == "cisa" else "Added to VulnCheck KEV"
         if c.kev_due:
             why += f", patch by {c.kev_due:%a %d %b}"
         out += cve_lines(c, why, app_url)
+        rows.append(template.cve_row(c, why, app_url))
     out += ["--", "You asked CVEnom for this email. Turn it off on the Watchlist page"
             + (f": {app_url}/watchlist" if app_url else ".")]
-    return subject, "\n".join(out) + "\n"
+    see = template.button("See what to do", template.cve_url(cves[0], app_url)) if app_url and len(cves) == 1 else ""
+    off = template.link("Turn it off on the Watchlist page", f"{app_url}/watchlist") if app_url \
+        else "Turn it off on the Watchlist page"
+    page = template.page(
+        "Exploited alert", now, heading,
+        f"<p>Known to be exploited, for vendors you follow or software you run.</p>{template.table(rows)}{see}",
+        f"You asked CVEnom for this email. {off}.")
+    return subject, "\n".join(out) + "\n", page
 
 
-def send_alerts(session_factory, now: datetime, send=send_text) -> dict:
+def send_alerts(session_factory, now: datetime, send=send_mail) -> dict:
     """One email per user for everything waiting, claimed (and committed) before it is sent."""
     counts = {"sent": 0, "failed": 0}
     settings = get_settings()
@@ -73,7 +85,7 @@ def send_alerts(session_factory, now: datetime, send=send_text) -> dict:
                     .values(sent_at=now).returning(WatchAlert.cve_id)
                 ).all()
                 cves = session.scalars(select(Cve).where(Cve.cve_id.in_(ids)).order_by(Cve.cve_id.desc())).all()
-                message = render(cves, settings.app_url) if cves else None
+                message = render(cves, settings.app_url, now) if cves else None
             if message is None:
                 continue
             try:
