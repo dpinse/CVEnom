@@ -181,7 +181,8 @@ class PocLink(BaseModel):
         return validate_http_url(value)
 
 
-VersionSource = Literal["OSV", "NVD", "GHSA", "Fortinet", "Palo Alto Networks"]
+# CNA: what the CVE's publisher reported, used until (or unless) NVD adds its own product list.
+VersionSource = Literal["OSV", "NVD", "CNA", "GHSA", "Fortinet", "Palo Alto Networks"]
 
 
 class AffectedVersion(BaseModel):

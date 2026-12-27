@@ -361,3 +361,54 @@ async def test_fetch_parses_each_page_as_it_arrives(page, settings):
     pages = await NvdCollector().fetch(since=datetime(2026, 10, 21, tzinfo=UTC))
     assert all(isinstance(p, nvd._ParsedPage) for p in pages)
     assert NvdCollector().normalize(pages) == NvdCollector().normalize([page])
+
+
+def _cna(*items):
+    out = nvd._cna_versions([{"source": "x", "affectedData": list(items)}])
+    return [(v["vendor"], v["product"], v["introduced"], v["fixed"], v["last_affected"]) for v in out or []]
+
+
+def test_publisher_products_fill_in_when_nvd_lists_none(page, settings):
+    affected = [{"affectedData": [{"vendor": "dani-garcia", "product": "vaultwarden",
+                                   "versions": [{"version": "< 1.36.0", "status": "affected"}]}]}]
+    cve = {"id": "CVE-2026-47158", "affected": affected}
+    [c] = NvdCollector().normalize([{"vulnerabilities": [{"cve": cve}]}]).cves
+    assert [v.model_dump() for v in c.affected_versions] == [{
+        "product": "vaultwarden", "vendor": "dani-garcia", "ecosystem": None,
+        "introduced": None, "fixed": "1.36.0", "last_affected": None, "source": "CNA",
+    }]
+    assert c.patch_available is True
+    # NVD's own list wins when it has one.
+    for item in page["vulnerabilities"]:
+        item["cve"]["affected"] = affected
+    a = next(c for c in NvdCollector().normalize([page]).cves if c.cve_id == "CVE-2026-1001")
+    assert {v.source for v in a.affected_versions} == {"NVD"}
+
+
+@pytest.mark.parametrize("version, expected", [
+    ({"version": ">= 1.0, < 1.2.3"}, ("1.0", "1.2.3", None)),
+    ({"version": "<=24.04 MR1"}, (None, None, "24.04 MR1")),
+    ({"version": "?", "lessThan": "8.0.5-2.1"}, (None, "8.0.5-2.1", None)),
+    ({"version": "= 1.5"}, ("1.5", None, "1.5")),
+    ({"version": "1.0"}, ("1.0", None, "1.0")),
+    ({"version": "0", "lessThan": "2.1"}, (None, "2.1", None)),
+    ({"version": "1.1", "lessThanOrEqual": "1.9"}, ("1.1", None, "1.9")),
+    ({"version": "3.0", "lessThan": "*"}, ("3.0", None, None)),
+    ({"version": "n/a"}, (None, None, None)),
+    ({"version": "1da177e4c3f4", "lessThan": "abc123", "versionType": "git"}, (None, None, None)),
+    ({"version": 5}, (None, None, None)),
+])
+def test_cna_version_shapes(version, expected):
+    assert _cna({"vendor": "V", "product": "P", "versions": [{"status": "affected", **version}]}) == [
+        ("V", "P", *expected)]
+
+
+def test_cna_skips_unaffected_and_unnamed_products():
+    fixed = {"version": "2.0", "lessThan": "*", "status": "unaffected"}
+    assert _cna({"vendor": "n/a", "product": "n/a", "versions": [{"version": "n/a", "status": "affected"}]}) == []
+    assert _cna({"vendor": "V", "product": "P", "defaultStatus": "unaffected", "versions": [fixed]}) == []
+    # Affected except some versions: the product is known, the range is not claimed.
+    assert _cna({"vendor": "Unknown", "product": "P", "defaultStatus": "affected", "versions": [fixed]}) == [
+        (None, "P", None, None, None)]
+    assert nvd._cna_versions("garbage") is None
+    assert nvd._cna_versions([None, {"affectedData": [None, {"product": 3}]}]) is None

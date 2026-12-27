@@ -64,6 +64,8 @@ def _merge_per_source(existing: list[dict], incoming: list[dict], cap: int) -> l
     Deduped on the whole entry, in order, capped at ``cap``.
     """
     sources = {e.get("source") for e in incoming}
+    if "NVD" in sources:  # NVD's own product list supersedes the publisher's
+        sources.add("CNA")
     out: list[dict] = []
     seen: set[tuple] = set()
     for entry in [e for e in existing if e.get("source") not in sources] + list(incoming):

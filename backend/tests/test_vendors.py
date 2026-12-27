@@ -44,3 +44,21 @@ def test_upsert_keeps_kev_keys_and_stamps_the_first_score(db_session):
     assert first is not None
     upsert_cve(db_session, NormalizedCve(cve_id="CVE-2026-0001", cvss=9.8))
     assert row.scored_at == first
+
+
+def test_publisher_products_keep_the_advisory_link_vendor_and_yield_to_nvd(db_session):
+    from cvenom.db import upsert_cve
+    from cvenom.readmodels import product_label
+    from cvenom.schemas import NormalizedCve
+
+    def entry(source, vendor, product):
+        return {"source": source, "vendor": vendor, "product": product}
+
+    refs = [{"url": "https://me.sap.com/notes/1"}]
+    row = upsert_cve(db_session, NormalizedCve(
+        cve_id="CVE-2026-0009", references=refs, affected_versions=[entry("CNA", "SAP_SE", "NetWeaver")]))
+    assert {"sap", "sapse", "sapse:netweaver"} <= set(row.vendor_keys)
+    assert product_label(row) == "SAP_SE NetWeaver"
+    row = upsert_cve(db_session, NormalizedCve(
+        cve_id="CVE-2026-0009", affected_versions=[entry("NVD", "sap", "netweaver")]))
+    assert [v["source"] for v in row.affected_versions] == ["NVD"]

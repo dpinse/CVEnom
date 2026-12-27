@@ -65,13 +65,15 @@ def software_matches(session, items: list[SoftwareItem], ids: list[str] | None =
     entry_keys: dict[tuple, str | None] = {}  # the same few products repeat over thousands of rows
     for cve_id, kev, names, versions in session.execute(stmt):
         by_key: dict[str, list[dict]] = {}
+        owners: set[str] = set()
         for e in versions or []:
             raw = (e.get("vendor"), e.get("ecosystem"), e.get("product"))
             if raw not in entry_keys:
                 entry_keys[raw] = version_entry_key(e)
             if entry_keys[raw]:
                 by_key.setdefault(entry_keys[raw], []).append(e)
-        owners = {k.partition(":")[0] for k in by_key}
+                if e.get("source") != "CNA":  # publishers name products too loosely to rule others out
+                    owners.add(entry_keys[raw].partition(":")[0])
         names = set(names)
         for item in items:
             hit = _affects(wanted[item.id], item.version, by_key, owners, names)

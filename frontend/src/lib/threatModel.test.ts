@@ -155,6 +155,8 @@ describe("versionText", () => {
     [{ introduced: "1.3", last_affected: "1.3" }, "1.3", "No fix listed"],
     [{ last_affected: "1.3" }, "through 1.3", "No fix listed"],
     [{}, "all versions", "No fix listed"],
+    [{ source: "CNA" as const }, "Not specified", "No fix listed"],
+    [{ source: "CNA" as const, introduced: "2.0" }, "from 2.0", "No fix listed"],
   ])("%j", (o, affected, fixed) => {
     expect(versionText(v(o))).toEqual({ affected, fixed });
   });

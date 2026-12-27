@@ -125,7 +125,8 @@ export function ladderStages(d: CveDetail): LadderStage[] {
 /** `patched`: the CVE is known to be fixed, so a row without a fixed version (NVD lists exact
  * versions; vendors like Microsoft ship KB updates, not new versions) is not "no fix". */
 export function versionText(v: AffectedVersion, patched = false): { affected: string; fixed: string } {
-  let affected = "all versions";
+  // A publisher (CNA) row without bounds means it gave none we can show, not that all are affected.
+  let affected = v.source === "CNA" ? "Not specified" : "all versions";
   if (v.fixed) {
     affected = v.introduced ? `from ${v.introduced} before ${v.fixed}` : `before ${v.fixed}`;
   } else if (v.last_affected) {
@@ -135,6 +136,8 @@ export function versionText(v: AffectedVersion, patched = false): { affected: st
         : v.introduced
           ? `from ${v.introduced} through ${v.last_affected}`
           : `through ${v.last_affected}`;
+  } else if (v.source === "CNA" && v.introduced) {
+    affected = `from ${v.introduced}`;
   }
   return { affected, fixed: v.fixed ?? (patched ? "Vendor patch" : "No fix listed") };
 }

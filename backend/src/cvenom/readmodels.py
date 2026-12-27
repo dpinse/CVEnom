@@ -439,7 +439,9 @@ def product_label(c: Cve) -> str | None:
     for v in c.affected_versions or []:
         if isinstance(v, dict) and isinstance(v.get("product"), str) and v["product"]:
             vendor = v.get("vendor")
-            if v.get("source") == "NVD" and isinstance(vendor, str) and vendor:
+            if v.get("source") in ("NVD", "CNA") and isinstance(vendor, str) and vendor and not (
+                v["product"].casefold().startswith(vendor.casefold())  # "Red Hat" "Red Hat Enterprise Linux"
+            ):
                 return f"{vendor} {v['product']}"
             return v["product"]
     if affected:
