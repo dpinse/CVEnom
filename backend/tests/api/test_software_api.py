@@ -60,6 +60,13 @@ async def test_kev_names_the_family_before_nvd_names_the_product(db_session, me)
     assert await ids(me, "mine=1") == ["1"]
 
 
+async def test_a_publishers_product_names_do_not_rule_out_the_family(db_session, me):
+    cve(db_session, "CVE-2026-0001", vendor_keys=["microsoft", "microsoft:windows"],
+        affected_versions=[entry("Windows Server 2019 (Core)", vendor="Microsoft", source="CNA")])
+    await add(me, ("Microsoft", "Windows Server 2019", "10.0.17763.1"))
+    assert await ids(me, "mine=1") == ["1"]
+
+
 async def test_packages_match_across_ecosystem_names(db_session, me):
     from cvenom.vendors import derive_keys
 

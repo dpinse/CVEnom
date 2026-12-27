@@ -148,6 +148,67 @@ def _cpe_versions(configurations: object) -> list[dict] | None:
     return out or None
 
 
+_NO_NAME = {"", "n/a", "unknown", "unspecified"}
+_NO_VERSION = {"", "0", "*", "-", "?", "n/a", "all", "unknown", "unspecified"}
+_BOUND = re.compile(r"(>=|<=|>|<|=)\s*([^,<>=]*[^\s,<>=])")
+
+
+def _cna_bounds(v: dict) -> tuple[str | None, str | None, str | None]:
+    """(introduced, fixed, last_affected) of one CVE-record version, all None when it names no version."""
+
+    def _str(key: str) -> str | None:
+        value = v.get(key)
+        value = value.strip() if isinstance(value, str) else ""
+        return None if value.lower() in _NO_VERSION else value
+
+    version, fixed, last = _str("version"), _str("lessThan"), _str("lessThanOrEqual")
+    if v.get("versionType") == "git":  # commit hashes have no order
+        return None, None, None
+    if fixed or last:
+        return version, fixed, last
+    if v.get("lessThan") or v.get("lessThanOrEqual"):  # "*": every later version
+        return version, None, None
+    if version and version[0] in "<>=":  # GitHub writes ">= 1.0, < 1.2.3" as the version
+        bounds = dict(_BOUND.findall(version))
+        exact = bounds.get("=")
+        return exact or bounds.get(">=") or bounds.get(">"), bounds.get("<"), exact or bounds.get("<=")
+    return version, None, version
+
+
+def _cna_versions(affected: object) -> list[dict] | None:
+    """Affected entries as the CVE's publisher reported them. NVD defers many CVEs and never adds CPEs."""
+    out: list[dict] = []
+    for block in affected if isinstance(affected, list) else []:
+        data = block.get("affectedData") if isinstance(block, dict) else None
+        for item in data if isinstance(data, list) else []:
+            if not isinstance(item, dict):
+                continue
+            vendor, product = (
+                n.strip() if isinstance(n := item.get(k), str) and n.strip().lower() not in _NO_NAME else None
+                for k in ("vendor", "product")
+            )
+            if not product:
+                continue
+            versions = item.get("versions")
+            versions = [v for v in versions if isinstance(v, dict)] if isinstance(versions, list) else []
+            hit = [v for v in versions if v.get("status") == "affected"]
+            if item.get("defaultStatus") == "affected":
+                # The listed versions are exceptions to "everything", which one range cannot express.
+                bounds = [_cna_bounds(v) for v in hit] if len(hit) == len(versions) else []
+                bounds = bounds or [(None, None, None)]
+            else:
+                bounds = [_cna_bounds(v) for v in hit]
+            for introduced, fixed, last_affected in bounds:
+                entry = {
+                    "product": product, "vendor": vendor, "ecosystem": None,
+                    "introduced": introduced, "fixed": fixed, "last_affected": last_affected,
+                    "source": "CNA",
+                }
+                if entry not in out:
+                    out.append(entry)
+    return out or None
+
+
 def _summary(descriptions: list[dict[str, Any]]) -> str | None:
     for d in descriptions or []:
         if d.get("lang") == "en":
@@ -173,7 +234,7 @@ def _parse_page(page: object) -> list[NormalizedCve]:
             m = _metric(cve.get("metrics") or {})
             score = m.get("baseScore") if m else None
             refs = _refs(cve.get("references"))
-            versions = _cpe_versions(cve.get("configurations"))
+            versions = _cpe_versions(cve.get("configurations")) or _cna_versions(cve.get("affected"))
             # A fix exists when NVD tags a reference "Patch" or names a fixed version
             # (versionEndExcluding), as OSV's "fixed" event does. Neither missing is proof
             # there is none, so NVD only ever says True (upsert keeps it sticky).

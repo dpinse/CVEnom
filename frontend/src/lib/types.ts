@@ -190,7 +190,7 @@ export interface AffectedVersion {
   introduced: string | null;
   fixed: string | null;
   last_affected: string | null;
-  source: "OSV" | "NVD" | "GHSA" | "Fortinet" | "Palo Alto Networks";
+  source: "OSV" | "NVD" | "CNA" | "GHSA" | "Fortinet" | "Palo Alto Networks";
 }
 export interface RelatedCve {
   cve_id: string;

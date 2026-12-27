@@ -141,13 +141,17 @@ def _host_keys(url: object) -> list[str]:
 def derive_keys(affected_versions: Iterable | None, references: Iterable | None) -> set[str]:
     """Keys from NVD's product entries or, while NVD has not listed any, from the vendor's own advisory links."""
     out: set[str] = set()
+    listed = False
     packages: set[str] = set()  # no bare "npm": an ecosystem is not a vendor to follow
     for v in affected_versions or []:
         if isinstance(v, dict):
-            out.update(keys_for(v.get("vendor"), v.get("product")))
+            keys = keys_for(v.get("vendor"), v.get("product"))
+            out.update(keys)
+            # A publisher's spelling ("SAP_SE") can miss the vendor key its advisory link gives.
+            listed = listed or (bool(keys) and v.get("source") != "CNA")
             if not v.get("vendor") and (key := version_entry_key(v)):
                 packages.add(key)
-    if not out:
+    if not listed:
         for ref in references or []:
             if isinstance(ref, dict):
                 out.update(_host_keys(ref.get("url")))
