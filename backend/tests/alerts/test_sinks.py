@@ -261,8 +261,13 @@ def test_email_message_content(smtp):
     ((msg, kw),) = smtp
     assert msg["Subject"] == "[CVEnom] CVE-2099-0001 exploited in the wild"
     assert msg["From"] == "cvenom@example.com" and msg["To"] == "dest@example.com"
-    assert msg.get_content_type() == "text/plain" and not msg.is_multipart()
-    body = msg.get_content()
+    body = msg.get_body(("plain",)).get_content()
+    page = msg.get_body(("html",)).get_content()
+    assert "&lt;b&gt; &amp;lt; q" in page and "rule one" in page and "is being exploited" in page
+    # the logo travels with the message: nothing is fetched from a server
+    [logo] = [p for p in msg.walk() if p.get_content_type() == "image/png"]
+    assert logo["Content-ID"] == "<logo@cvenom>" and 'src="cid:logo@cvenom"' in page
+    assert len(logo.get_content()) < 1000
     assert "CVE-2099-0001" in body and "rule one" in body
     assert "9.8" in body and "0.97" in body and "cisa" in body and "2026-06-01" in body
     assert "<b> &lt; q" in body
@@ -277,7 +282,7 @@ def test_email_na_values(smtp):
     EmailSink(smtp_settings()).send(
         None, make_cve(cvss=None, epss_percentile=None, kev_source=None, kev_added=None),
         make_rule(), mail_recipient())
-    body = smtp[0][0].get_content()
+    body = smtp[0][0].get_body(("plain",)).get_content()
     assert "CVSS: n/a" in body and "EPSS percentile: n/a" in body
 
 
@@ -490,6 +495,7 @@ def test_email_test_subject_is_marked_and_real_is_not(smtp):
     (test_msg, _), (real_msg, _) = smtp
     assert test_msg["Subject"] == "[CVEnom TEST] CVE-2099-0001 exploited in the wild"
     assert real_msg["Subject"] == "[CVEnom] CVE-2099-0001 exploited in the wild"
+    assert "Test alert: email delivery works" in test_msg.get_body(("html",)).get_content()
 
 
 # ------------------------------------------------------------- ntfy / teams
