@@ -13,7 +13,7 @@ export function severityOf(cvss: number | null): Sev {
   return "low";
 }
 
-const SEV_NAME: Record<Sev, string> = { crit: "Critical", high: "High", med: "Medium", low: "Low" };
+export const SEV_NAME: Record<Sev, string> = { crit: "Critical", high: "High", med: "Medium", low: "Low" };
 
 /** "Product: summary" when the CVE has a product, else just the summary (entity-escaped, decoded once at render). */
 export function productIssue(item: CveItem): string {

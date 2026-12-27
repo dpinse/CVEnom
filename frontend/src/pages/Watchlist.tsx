@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { commonError } from "../components/formParts";
+import { FollowedCves } from "../components/FollowedCves";
 import { SoftwareList } from "../components/SoftwareList";
 import { ApiError, api } from "../lib/api";
 import { qk, useVendorAlerts, useVendors, useWatchlist } from "../lib/queries";
@@ -222,6 +223,7 @@ export default function Watchlist() {
           </table>
         </div>
       )}
+      <FollowedCves />
       <SoftwareList />
     </section>
   );

@@ -15,6 +15,7 @@ import type {
   ActorQuery,
   BriefEmail,
   BriefOut,
+  FollowedCve,
   CountryActivity,
   CoverageOut,
   SoftwareItem,
@@ -59,6 +60,7 @@ export const qk = {
   briefEmail: () => ["brief-email"] as const,
   vendorAlerts: () => ["vendor-alerts"] as const,
   watchlist: () => ["watchlist"] as const,
+  followedCves: () => ["watchlist", "cves"] as const,
   vendors: (q: string) => ["vendors", q] as const,
   health: () => ["health"] as const,
   sessions: () => ["sessions"] as const,
@@ -383,6 +385,15 @@ export function useWatchlist() {
   return useRead({
     queryKey: qk.watchlist(),
     queryFn: ({ signal }) => api<WatchItem[]>("/watchlist", { signal }),
+  });
+}
+
+/** Signed-in only. */
+export function useFollowedCves(enabled: boolean) {
+  return useRead({
+    queryKey: qk.followedCves(),
+    queryFn: ({ signal }) => api<FollowedCve[]>("/watchlist/cves", { signal }),
+    enabled,
   });
 }
 

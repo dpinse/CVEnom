@@ -1,4 +1,4 @@
-"""Vendor watchlist (signed-in, private to each user) and the daily brief."""
+"""Vendor and CVE watchlist (signed-in, private to each user) and the daily brief."""
 
 from __future__ import annotations
 
@@ -8,21 +8,22 @@ from zoneinfo import available_timezones
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from cvenom.models import Cve, User, WatchItem
-from cvenom.readmodels import cve_item, last_seen_map
-from cvenom.schemas import NOT_NEWS
+from cvenom.models import Cve, FollowedCve, User, WatchItem
+from cvenom.readmodels import cve_item, last_seen_map, product_label
+from cvenom.schemas import CVE_ID_RE, NOT_NEWS
 from cvenom.vendors import product_key, vendor_key, vendor_label, vendor_pred
-from cvenom.watch import build_brief, watch_counts, watch_items
+from cvenom.watch import build_brief, followed_cves, watch_counts, watch_items
 
 from .deps import RESTRICTED_SOURCES, SessionDep, current_user, public_or_user, require_user, restricted_sources
 from .ratelimit import rate_limit
 from .routes_read import _loud_since, _recent_counts, _utf8_query
-from .schemas_api import BriefEmailOut, BriefOut, VendorAlertsOut, VendorOut, WatchItemOut
+from .schemas_api import BriefEmailOut, BriefOut, FollowedCveOut, VendorAlertsOut, VendorOut, WatchItemOut
 
 MAX_WATCH_ITEMS = 50
+MAX_FOLLOWED_CVES = 200
 VENDOR_RESULTS = 20
 MAX_ID = 2**31 - 1
 
@@ -124,6 +125,38 @@ def remove_watch(item_id: int, session: Session = SessionDep, user: User = Depen
     return Response(status_code=204)
 
 
+@router.get("/watchlist/cves", response_model=list[FollowedCveOut])
+def list_followed(session: Session = SessionDep, user: User = Depends(require_user)) -> list[dict]:
+    return [
+        {
+            "cve_id": c.cve_id, "product": product_label(c), "summary": c.summary, "cvss": c.cvss, "kev": c.kev,
+            "kev_due": c.kev_due, "poc_badge": c.poc_badge, "patch_available": c.patch_available,
+        }
+        for c in followed_cves(session, user)
+    ]
+
+
+@router.put("/watchlist/cves/{cve_id}", status_code=204)
+def follow_cve(cve_id: str, session: Session = SessionDep, user: User = Depends(require_user)) -> Response:
+    if not CVE_ID_RE.fullmatch(cve_id) or session.get(Cve, cve_id) is None:
+        raise _error(404, "not_found")
+    # Lock the user row so parallel adds cannot both pass the limit.
+    session.execute(select(User.id).where(User.id == user.id).with_for_update())
+    mine = set(session.scalars(select(FollowedCve.cve_id).where(FollowedCve.user_id == user.id)))
+    if cve_id not in mine:
+        if len(mine) >= MAX_FOLLOWED_CVES:
+            raise _error(409, "watchlist_full")
+        session.add(FollowedCve(user_id=user.id, cve_id=cve_id))
+    return Response(status_code=204)
+
+
+@router.delete("/watchlist/cves/{cve_id}", status_code=204)
+def unfollow_cve(cve_id: str, session: Session = SessionDep, user: User = Depends(require_user)) -> Response:
+    if CVE_ID_RE.fullmatch(cve_id):
+        session.execute(delete(FollowedCve).where(FollowedCve.user_id == user.id, FollowedCve.cve_id == cve_id))
+    return Response(status_code=204)
+
+
 @router.get("/brief", response_model=BriefOut)
 def brief(session: Session = SessionDep, user: User | None = Depends(current_user)) -> dict:
     now = datetime.now(UTC)
@@ -152,7 +185,7 @@ def brief(session: Session = SessionDep, user: User | None = Depends(current_use
         "stories": data["stories"],
         "breaches": data["breaches"],
         **{
-            name: {"total": s["total"], "items": [row(c, mine=name == "vendors") for c in s["rows"]]}
+            name: {"total": s["total"], "items": [row(c, mine=name in ("followed", "vendors")) for c in s["rows"]]}
             for name, s in data["sections"].items()
         },
     }

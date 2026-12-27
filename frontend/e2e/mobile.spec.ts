@@ -73,6 +73,20 @@ async function signedInAdmin(page: Page) {
     ]),
   );
   await page.route("**/api/watchlist/alerts", (r) => json(r, { enabled: true, available: true }));
+  await page.route("**/api/watchlist/cves", (r) =>
+    json(r, [
+      {
+        cve_id: "CVE-2026-1001",
+        product: "Palo Alto Networks PAN-OS GlobalProtect gateway and portal",
+        summary: "",
+        cvss: 9.8,
+        kev: true,
+        kev_due: "2026-11-25",
+        poc_badge: true,
+        patch_available: true,
+      },
+    ]),
+  );
   await page.route("**/api/watchlist", (r) =>
     json(r, [
       {

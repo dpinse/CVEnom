@@ -323,8 +323,19 @@ export interface WatchItem {
   new: number;
   due: number;
 }
+/** GET /watchlist/cves: a CVE the user follows. */
+export interface FollowedCve {
+  cve_id: string;
+  product: string | null;
+  summary: string;
+  cvss: number | null;
+  kev: boolean;
+  kev_due: string | null;
+  poc_badge: boolean;
+  patch_available: boolean | null;
+}
 export interface BriefReason {
-  kind: "kev_added" | "poc_published" | "epss_crossed" | "scored";
+  kind: "kev_added" | "poc_published" | "epss_crossed" | "scored" | "patched";
   source: string;
   at: string;
 }
@@ -346,6 +357,8 @@ export interface BriefOut {
   generated_at: string;
   /** vendors followed plus software listed; 0 for guests */
   watching: number;
+  /** changes to the CVEs the user follows */
+  followed: BriefSection;
   vendors: BriefSection;
   exploited: BriefSection;
   exploits: BriefSection;

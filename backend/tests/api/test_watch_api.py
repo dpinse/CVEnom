@@ -8,7 +8,9 @@ from test_read_api import NOW, bearer, client, cve, get, make_app, mk_user, secr
 
 from cvenom.api import routes_watch
 from cvenom.auth.passwords import hash_password
-from cvenom.models import CveEvent, Story, User, WatchItem
+from cvenom.db import upsert_cve
+from cvenom.models import Cve, CveEvent, FollowedCve, Story, User, WatchItem
+from cvenom.schemas import NormalizedCve
 
 
 def ms(db, n, **kw):
@@ -177,3 +179,59 @@ async def test_an_article_fetched_after_the_brief_was_read_is_still_news(db_sess
     )
     db_session.flush()
     assert [s["title"] for s in (await me.get("/api/brief")).json()["stories"]] == ["t1"]
+
+
+async def test_follow_a_cve_and_unfollow(db_session, me, monkeypatch):
+    cve(db_session, "CVE-2026-0001", cvss=9.8, kev=True, kev_due=NOW.date(), affected=["Citrix NetScaler"])
+    cve(db_session, "CVE-2026-0002")
+    path = "/api/watchlist/cves"
+    assert (await get(db_session, path)).status_code == 401
+    for _ in range(2):  # following twice is not an error
+        assert (await me.put(f"{path}/CVE-2026-0001")).status_code == 204
+    [row] = (await me.get(path)).json()
+    assert (row["cve_id"], row["product"], row["kev_due"]) == ("CVE-2026-0001", "Citrix NetScaler", str(NOW.date()))
+    for bad in ("CVE-2026-9999", "nonsense"):
+        assert (await me.put(f"{path}/{bad}")).status_code == 404
+
+    other = User(email="o@example.com", password_hash=hash_password("correct horse battery"), role="admin", is_active=True)
+    db_session.add(other)
+    db_session.flush()
+    db_session.add(FollowedCve(user_id=other.id, cve_id="CVE-2026-0002"))
+    db_session.flush()
+    assert len((await me.get(path)).json()) == 1
+    assert (await me.delete(f"{path}/CVE-2026-0002")).status_code == 204  # theirs stays
+    assert db_session.get(FollowedCve, (other.id, "CVE-2026-0002")) is not None
+
+    monkeypatch.setattr(routes_watch, "MAX_FOLLOWED_CVES", 1)
+    assert (await me.put(f"{path}/CVE-2026-0001")).status_code == 204
+    r = await me.put(f"{path}/CVE-2026-0002")
+    assert (r.status_code, r.json()) == (409, {"error": "watchlist_full"})
+    assert (await me.delete(f"{path}/CVE-2026-0001")).status_code == 204
+    assert (await me.get(path)).json() == []
+
+
+async def test_brief_reports_changes_to_followed_cves_once(db_session, me):
+    hour = NOW - timedelta(hours=1)
+    kev = ms(db_session, 1, kev=True, kev_added=NOW.date())
+    event(db_session, kev, "kev_added", learned=hour)
+    ms(db_session, 2)
+    cve(db_session, "CVE-2026-0003")  # followed, nothing new
+    cve(db_session, "CVE-2026-0004")
+    # a fix arrives for two stored CVEs, one of them followed; a CVE that comes with its fix is no change
+    for n in (2, 4, 5):
+        upsert_cve(db_session, NormalizedCve(cve_id=f"CVE-2026-{n:04}", patch_available=True))
+    db_session.flush()
+    assert db_session.get(Cve, "CVE-2026-0005").patched_at is None
+    await me.post("/api/watchlist", json={"vendor": "microsoft"})
+    for n in (1, 2, 3, 5):
+        assert (await me.put(f"/api/watchlist/cves/CVE-2026-{n:04}")).status_code == 204
+
+    b = (await me.get("/api/brief")).json()
+    assert ids(b["followed"]) == ["CVE-2026-0001", "CVE-2026-0002"]
+    assert [[r["kind"] for r in i["reasons"]] for i in b["followed"]["items"]] == [["kev_added"], ["patched"]]
+    # not repeated under the vendor or in the general sections
+    assert ids(b["vendors"]) == ids(b["exploited"]) == []
+    # the same fix reported again is not news
+    first = db_session.get(Cve, "CVE-2026-0002").patched_at
+    upsert_cve(db_session, NormalizedCve(cve_id="CVE-2026-0002", patch_available=True))
+    assert db_session.get(Cve, "CVE-2026-0002").patched_at == first
