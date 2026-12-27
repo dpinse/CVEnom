@@ -91,6 +91,8 @@ def upsert_cve(session: Session, data: NormalizedCve) -> Cve:
     references are replaced when provided (not None).
     """
     row = session.get(Cve, data.cve_id)
+    if row is not None and data.patch_available and row.patch_available is not True:
+        row.patched_at = datetime.now(UTC)
     if row is None:
         row = Cve(cve_id=data.cve_id, kev=False, poc_badge=False, affected=[], summary="",
                   cwes=[], references=[], affected_versions=[], pocs=[], vendor_keys=[])

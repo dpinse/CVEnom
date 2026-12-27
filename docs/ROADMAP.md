@@ -8,7 +8,7 @@ The items below are proposals, not commitments. None of them is designed or buil
 
 ### 1. Breaches and personal watchlists
 Users choose what they care about, and the radar tells them when it shows up in a breach or in the news.
-- **Built so far:** a private vendor and product watchlist per user, and a daily brief that puts it first, on the site and as an optional daily email. Users can also be emailed as soon as a followed vendor's CVE is known to be exploited. Have I Been Pwned's breaches are listed under Threats, and one at a followed vendor shows in the brief (not yet as an instant email).
+- **Built so far:** a private watchlist of vendors, products and single CVEs per user, and a daily brief that puts it first, on the site and as an optional daily email. Users can also be emailed as soon as a followed vendor's CVE is known to be exploited. Have I Been Pwned's breaches are listed under Threats, and one at a followed vendor shows in the brief (not yet as an instant email).
 - **Personal watch terms:** beyond vendors and products, each user defines terms such as domains or keywords.
   - New breaches whose domain matches, and news stories that mention or link to a watched term, alert that user through email or webhook.
   - Name matching needs care to avoid false positives. Short or common words such as "Box" or "Square" are the hard cases.

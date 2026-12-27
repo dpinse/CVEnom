@@ -54,24 +54,25 @@ def _reason(r: dict, c: Cve) -> str:
         "poc_published": f"public exploit ({r['source']})",
         "epss_crossed": "exploitation now rated likely (EPSS)",
         "scored": f"rated {c.cvss} (CVSS)",
+        "patched": "fix now available",
     }[r["kind"]]
 
 
 def render(data: dict, app_url: str | None, today: datetime) -> tuple[str, str, str] | None:
     """(subject, text, html), or None when nothing changed. Deadlines alone do not count: they repeat all week."""
     sections = data["sections"]
-    mine, exploited = sections["vendors"]["total"], sections["exploited"]["total"]
-    if not (mine or exploited or sections["exploits"]["total"] or data["stories"] or data["breaches"]):
+    followed, mine, exploited = (sections[k]["total"] for k in ("followed", "vendors", "exploited"))
+    if not (followed or mine or exploited or sections["exploits"]["total"] or data["stories"] or data["breaches"]):
         return None
     since = f"What changed since {data['since']:%a %d %b, %H:%M} UTC"
     out = [since, ""]
-    # Descriptions only for the user's own vendors and software: the rest link to theirs.
+    # Descriptions only for the user's own CVEs, vendors and software: the rest link to theirs.
     counts = [f"{n} {what}" for n, what in (
         (exploited, "newly exploited"), (sections["exploits"]["total"], "new public exploits"),
         (sections["due"]["total"], "patch deadlines this week")) if n]
     page = [f"<p>{since}{': ' + ', '.join(counts) if counts else ''}.</p>"]
     for name, title in (
-        ("vendors", "Your vendors and software"), ("exploited", "Newly exploited"),
+        ("followed", "CVEs you follow"), ("vendors", "Your vendors and software"), ("exploited", "Newly exploited"),
         ("exploits", "New public exploits"), ("due", "Patch deadlines this week"),
     ):
         s = sections[name]
@@ -89,7 +90,7 @@ def render(data: dict, app_url: str | None, today: datetime) -> tuple[str, str, 
             runs = f"You run {', '.join(data['runs'][c.cve_id])}" if c.cve_id in data["runs"] else ""
             text = f"patch by {c.kev_due:%a %d %b}" if name == "due" else ", ".join(why.values())
             text = text[:1].upper() + text[1:]
-            own = name == "vendors"
+            own = name in ("followed", "vendors")
             out += cve_lines(c, ". ".join(x for x in (text, runs) if x), app_url, summary=own)
             shown_why = runs if name == "due" else ". ".join(x for x in (text, runs) if x)
             rows.append(template.cve_row(c, shown_why, app_url, summary=own))
@@ -116,8 +117,10 @@ def render(data: dict, app_url: str | None, today: datetime) -> tuple[str, str, 
         page.append(template.section("In the news", template.table(news)))
     out += ["--", "You asked CVEnom for this email. Change the time or turn it off on the Brief page"
             + (f": {app_url}/brief" if app_url else ".")]
-    if mine:
-        head = f"{mine} change{'s' if mine != 1 else ''} for your vendors and software"
+    if followed or mine:
+        what = "the CVEs you follow" if not mine else "your vendors and software" if not followed else "what you follow"
+        n = followed + mine
+        head = f"{n} change{'s' if n != 1 else ''} for {what}"
     elif exploited:
         head = f"{exploited} newly exploited"
     else:

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import type { SoftwareItem, WatchItem } from "../lib/types";
+import type { FollowedCve, SoftwareItem, WatchItem } from "../lib/types";
 import { member, renderAt, server, setupMsw, signIn } from "../test/shell";
 import Watchlist from "./Watchlist";
 
@@ -12,6 +12,7 @@ let rows: WatchItem[] = [];
 let posted: unknown[] = [];
 let followStatus = 201;
 let software: SoftwareItem[] = [];
+let followed: FollowedCve[] = [];
 let alerts = { enabled: false, available: true };
 const ms: WatchItem = {
   id: 4,
@@ -26,6 +27,7 @@ const ms: WatchItem = {
 beforeEach(() => {
   rows = [];
   software = [];
+  followed = [];
   alerts = { enabled: false, available: true };
   posted = [];
   followStatus = 201;
@@ -37,6 +39,7 @@ beforeEach(() => {
       return HttpResponse.json(alerts);
     }),
     http.get("http://localhost/api/software", () => HttpResponse.json(software)),
+    http.get("http://localhost/api/watchlist/cves", () => HttpResponse.json(followed)),
     http.get("http://localhost/api/watchlist", () => HttpResponse.json(rows)),
     http.get("http://localhost/api/vendors", ({ request }) => {
       const q = new URL(request.url).searchParams.get("q") ?? "";
@@ -141,6 +144,34 @@ describe("Watchlist", () => {
     fireEvent.change(screen.getByLabelText(/One per line/), { target: { value: "nonsense" } });
     fireEvent.click(screen.getByRole("button", { name: "Add products" }));
     expect(await screen.findByText(/No products found/)).toBeInTheDocument();
+  });
+
+  test("a followed CVE shows its state and can be unfollowed", async () => {
+    followed = [
+      {
+        cve_id: "CVE-2026-1001",
+        product: "Acme Gateway",
+        summary: "s",
+        cvss: 9.8,
+        kev: true,
+        kev_due: "2026-11-25",
+        poc_badge: true,
+        patch_available: null,
+      },
+    ];
+    server.use(
+      http.delete("http://localhost/api/watchlist/cves/CVE-2026-1001", () => {
+        followed = [];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderAt(<Watchlist />, "/watchlist");
+    const link = await screen.findByRole("link", { name: "CVE-2026-1001" });
+    expect(link).toHaveAttribute("href", "/threats/CVE-2026-1001");
+    expect(link.closest("tr")).toHaveTextContent(/Acme Gateway9\.8 CriticalExploitedUnknown2026-11-25/);
+    fireEvent.click(screen.getByRole("button", { name: "Unfollow CVE-2026-1001" }));
+    expect(await screen.findByText("You are not following any CVEs yet.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "CVEs you follow" })).toHaveFocus());
   });
 
   test("a product nothing matches is explained", async () => {

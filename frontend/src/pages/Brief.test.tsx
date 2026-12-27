@@ -22,6 +22,7 @@ const brief = (o: Partial<BriefOut> = {}): BriefOut => ({
   since: "2026-12-21T18:00:00Z",
   generated_at: "2026-12-22T18:00:00Z",
   watching: 0,
+  followed: none,
   vendors: none,
   exploited: none,
   exploits: none,
@@ -68,6 +69,22 @@ describe("Brief", () => {
     );
     expect(link).not.toHaveTextContent("VulnCheck");
     expect(screen.getByText("1 of 30")).toBeInTheDocument();
+  });
+
+  test("a followed CVE comes first and says a fix arrived; without changes there is no section", async () => {
+    signIn(member);
+    const at = new Date(Date.now() - 2 * 3600_000).toISOString();
+    serve(
+      brief({ followed: { total: 1, items: [row({ kev: false, reasons: [{ kind: "patched", source: "", at }] })] } }),
+    );
+    renderAt(<Brief />, "/brief");
+    expect(await screen.findByTestId("brief-row")).toHaveTextContent("Fix now available 2 hours ago");
+    expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("CVEs you follow");
+    cleanup();
+    serve(brief());
+    renderAt(<Brief />, "/brief");
+    await screen.findByRole("heading", { name: "Newly exploited" });
+    expect(screen.queryByRole("heading", { name: "CVEs you follow" })).toBeNull();
   });
 
   test("Mark as read sends the time of the brief on screen, then reloads it", async () => {

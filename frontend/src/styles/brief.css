@@ -181,6 +181,18 @@
 .watch-prod {
   color: var(--muted);
 }
+.followed .stable-wrap {
+  margin-top: 12px;
+}
+.followed-what {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 48ch;
+  overflow: hidden;
+  font-weight: 400;
+  color: var(--muted);
+}
 .stable.watch tbody th {
   font-size: 13px;
   color: var(--text);

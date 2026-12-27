@@ -1,8 +1,8 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { renderAt, server, setupMsw } from "../test/shell";
+import { member, renderAt, server, setupMsw, signIn } from "../test/shell";
 import type { CveDetail } from "../lib/types";
 import ThreatPage from "./ThreatPage";
 
@@ -89,6 +89,37 @@ describe("ThreatPage", () => {
     // onUnhandledRequest is "error": any fetch would fail the test run
     page("not-a-cve");
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+  });
+
+  test("a signed-in user can follow and unfollow; a guest gets no button", async () => {
+    serve();
+    page(ID);
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("button", { name: "Follow" })).toBeNull();
+    cleanup();
+
+    signIn(member);
+    let ids: string[] = [];
+    let full = true;
+    server.use(
+      http.get("http://localhost/api/watchlist/cves", () => HttpResponse.json(ids.map((cve_id) => ({ cve_id })))),
+      http.put(`http://localhost/api/watchlist/cves/${ID}`, () => {
+        if (full) return HttpResponse.json({ error: "watchlist_full" }, { status: 409 });
+        ids = [ID];
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.delete(`http://localhost/api/watchlist/cves/${ID}`, () => {
+        ids = [];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    page(ID);
+    fireEvent.click(await screen.findByRole("button", { name: "Follow" }));
+    expect(await screen.findByText(/You follow the most CVEs allowed/)).toBeInTheDocument();
+    full = false;
+    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Unfollow" }));
+    expect(await screen.findByRole("button", { name: "Follow" })).toBeEnabled();
   });
 
   test("a 404 says there is no record", async () => {

@@ -63,6 +63,8 @@ class Cve(Base):
     vendor_keys: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")
     # When a CVSS score first arrived, often days after publication (NULL: before migration 0019).
     scored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When a stored CVE first got a fix (NULL: it came with one, or before migration 0024).
+    patched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -302,6 +304,16 @@ class SoftwareItem(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "vendor", "product", "version", name="uq_software_item"),
     )
+
+
+class FollowedCve(Base):
+    """One CVE a user follows; private to that user (migration 0024)."""
+
+    __tablename__ = "followed_cve"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True)
+    cve_id: Mapped[str] = mapped_column(String(32), primary_key=True)  # reference only: no FK
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class WatchAlert(Base):

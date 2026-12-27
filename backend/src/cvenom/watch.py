@@ -8,7 +8,7 @@ from sqlalchemy import Text, and_, any_, cast, except_, false, func, not_, or_, 
 from sqlalchemy.dialects.postgresql import ARRAY
 
 from cvenom.incidents import Coverage
-from cvenom.models import Cve, CveEvent, Story, User, WatchItem
+from cvenom.models import Cve, CveEvent, FollowedCve, Story, User, WatchItem
 from cvenom.readmodels import (
     _story_dicts,
     exploited_since,
@@ -37,6 +37,16 @@ def watch_items(session, user: User | None) -> list[WatchItem]:
         return []
     return list(session.scalars(
         select(WatchItem).where(WatchItem.user_id == user.id).order_by(func.lower(WatchItem.label), WatchItem.id)
+    ))
+
+
+def followed_cves(session, user: User | None) -> list[Cve]:
+    """Newest follow first."""
+    if user is None:
+        return []
+    return list(session.scalars(
+        select(Cve).join(FollowedCve, FollowedCve.cve_id == Cve.cve_id).where(FollowedCve.user_id == user.id)
+        .order_by(FollowedCve.created_at.desc(), Cve.cve_id)
     ))
 
 
@@ -97,7 +107,7 @@ def _scored_since(since: datetime):
     )
 
 
-def _reasons(session, ids: list[str], since: datetime) -> dict[str, list[dict]]:
+def _reasons(session, ids: list[str], since: datetime, followed: list[str]) -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {i: [] for i in ids}
     if not ids:
         return out
@@ -112,6 +122,10 @@ def _reasons(session, ids: list[str], since: datetime) -> dict[str, list[dict]]:
         select(Cve.cve_id, func.coalesce(Cve.scored_at, Cve.published)).where(Cve.cve_id.in_(ids), _scored_since(since))
     ):
         out[cve_id].append({"kind": "scored", "source": "NVD", "at": at})
+    for cve_id, at in session.execute(
+        select(Cve.cve_id, Cve.patched_at).where(Cve.cve_id.in_(set(ids) & set(followed)), Cve.patched_at > since)
+    ):
+        out[cve_id].append({"kind": "patched", "source": "", "at": at})
     return out
 
 
@@ -150,12 +164,14 @@ def _stories(session, since: datetime, exclude: frozenset[str]) -> list[dict]:
 def build_brief(
     session, user: User | None, now: datetime, exclude_stories: frozenset[str], *, email: bool = False
 ) -> dict:
-    """Sections of CVE rows; a CVE shown under the user's vendors is not repeated in the general ones."""
+    """Sections of CVE rows; one the user follows, or of their vendors, is not repeated in the general ones."""
     since = brief_since(user, now, email=email)
     items, software = watch_items(session, user), software_items(session, user)
     runs = software_matches(session, software)
     mine = concerns(items, runs)
-    others = not_(mine) if items or runs else true()
+    followed = [c.cve_id for c in followed_cves(session, user)]
+    not_followed = Cve.cve_id.not_in(followed) if followed else true()
+    others = and_(not_followed, not_(mine) if items or runs else true())
     exploited, exploits = _event_since("kev_added", since), _event_since("poc_published", since)
     # EXCEPT, not NOT IN: Postgres scans the whole cve table for the latter.
     exploits_only = Cve.cve_id.in_(except_(_event_ids("poc_published", since), _event_ids("kev_added", since)))
@@ -167,10 +183,13 @@ def build_brief(
         return {"total": total, "rows": rows}
 
     empty = {"total": 0, "rows": []}
+    # exploited first, then the usual priority order
+    own_order = (exploited.desc(), exploits.desc(), *priority_order(now))
     sections = {
-        # exploited first, then the usual priority order
-        "vendors": section(VENDOR_LIMIT, mine, changed, order=(exploited.desc(), exploits.desc(), *priority_order(now)))
-        if items or runs else empty,
+        "followed": section(
+            VENDOR_LIMIT, Cve.cve_id.in_(followed), or_(changed, Cve.patched_at > since), order=own_order)
+        if followed else empty,
+        "vendors": section(VENDOR_LIMIT, mine, not_followed, changed, order=own_order) if items or runs else empty,
         "exploited": section(SECTION_LIMIT, exploited, others),
         "exploits": section(SECTION_LIMIT, exploits_only, others),
         "due": section(SECTION_LIMIT, kev_due_within(now), order=(Cve.kev_due, Cve.cve_id)),
@@ -180,5 +199,5 @@ def build_brief(
         "since": since, "items": items, "sections": sections, "watching": len(items) + len(software),
         "runs": {i: [_run_label(m) for m in runs[i]] for i in ids if i in runs},
         "breaches": _breaches(session, since, {i.vendor for i in (*items, *software)}),
-        "reasons": _reasons(session, ids, since), "stories": _stories(session, since, exclude_stories),
+        "reasons": _reasons(session, ids, since, followed), "stories": _stories(session, since, exclude_stories),
     }

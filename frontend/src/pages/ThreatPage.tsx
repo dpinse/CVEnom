@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { CvssVector } from "../components/threat/CvssVector";
 import { EvidenceLadder } from "../components/threat/EvidenceLadder";
+import { FollowButton } from "../components/threat/FollowButton";
 import { Metrics } from "../components/threat/Metrics";
 import { Exploits } from "../components/threat/Exploits";
 import { References } from "../components/threat/References";
@@ -43,6 +44,7 @@ function ThreatBody({ d }: { d: CveDetail }) {
               <Text value={cwes[0]} />
             </span>
           ) : null}
+          <FollowButton key={d.cve_id} cveId={d.cve_id} />
         </div>
         <h1>{headline(d)}</h1>
       </div>

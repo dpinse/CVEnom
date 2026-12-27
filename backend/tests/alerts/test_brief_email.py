@@ -8,7 +8,7 @@ import pytest
 from cvenom.alerts import brief
 from cvenom.alerts.sinks import SinkError
 from cvenom.config import get_settings
-from cvenom.models import Cve, CveEvent, User, WatchItem
+from cvenom.models import Cve, CveEvent, FollowedCve, User, WatchItem
 
 NOON = datetime(2026, 12, 22, 12, 5, tzinfo=UTC)  # 07:05 in Toronto
 
@@ -99,6 +99,18 @@ def test_email_leads_with_followed_vendors_and_is_sent_once(db_session, run):
     kev(db_session, 3, NOON + timedelta(hours=5))
     [(_, _, body, _)], _ = run(NOON + timedelta(days=1))
     assert "CVE-2026-0003" in body and "CVE-2026-0002" not in body
+
+
+def test_a_fix_for_a_followed_cve_is_enough_for_an_email(db_session, run):
+    u = user(db_session)
+    db_session.add(Cve(cve_id="CVE-2026-0001", published=NOON - timedelta(days=90), affected=["Citrix NetScaler"],
+                       patched_at=NOON - timedelta(hours=1)))
+    db_session.add(FollowedCve(user_id=u.id, cve_id="CVE-2026-0001"))
+    db_session.flush()
+    [(_, subject, body, page)], _ = run()
+    assert subject == "[CVEnom] Daily brief: 1 change for the CVEs you follow"
+    assert "CVES YOU FOLLOW (1)" in body and "  Fix now available\n" in body
+    assert "CVEs you follow" in page and "Fix now available" in page
 
 
 def test_failure_is_retried_and_other_users_still_get_theirs(db_session, run):

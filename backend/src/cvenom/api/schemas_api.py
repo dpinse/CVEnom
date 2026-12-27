@@ -329,8 +329,19 @@ class WatchItemOut(BaseModel):
     due: int
 
 
+class FollowedCveOut(BaseModel):
+    cve_id: str
+    product: str | None
+    summary: str
+    cvss: float | None
+    kev: bool
+    kev_due: date | None
+    poc_badge: bool
+    patch_available: bool | None
+
+
 class BriefReason(BaseModel):
-    kind: Literal["kev_added", "poc_published", "epss_crossed", "scored"]
+    kind: Literal["kev_added", "poc_published", "epss_crossed", "scored", "patched"]
     source: str
     at: UtcDatetime
 
@@ -361,6 +372,7 @@ class BriefOut(BaseModel):
     since: UtcDatetime
     generated_at: UtcDatetime
     watching: int
+    followed: BriefSection
     vendors: BriefSection
     exploited: BriefSection
     exploits: BriefSection

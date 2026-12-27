@@ -28,6 +28,7 @@ function reasonText(r: BriefReason, item: BriefItem): string {
   if (r.kind === "kev_added") return `Added to ${r.source}`;
   if (r.kind === "poc_published") return `Public exploit published (${r.source})`;
   if (r.kind === "epss_crossed") return "Exploitation now rated likely (EPSS)";
+  if (r.kind === "patched") return "Fix now available";
   return `Rated ${item.cvss?.toFixed(1) ?? "high"} (CVSS)`;
 }
 
@@ -217,6 +218,15 @@ export default function Brief() {
       <div className="form-errors" aria-live="assertive">
         {seen.isError && <p>{commonError(seen.error)}</p>}
       </div>
+      {data.followed.total > 0 && (
+        <Section
+          title="CVEs you follow"
+          section={data.followed}
+          now={now}
+          more={{ to: "/watchlist", label: "Your watchlist" }}
+          empty=""
+        />
+      )}
       {data.watching > 0 ? (
         <Section
           title="Your vendors and software"
