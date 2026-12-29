@@ -76,13 +76,7 @@ export function UserMenu() {
       {open && (
         <nav id={panelId} className="menu-panel" aria-label="Account">
           <Link to="/account/sessions" onClick={close}>
-            Sessions
-          </Link>
-          <Link to="/account/password" onClick={close}>
-            Change password
-          </Link>
-          <Link to="/account/two-factor" onClick={close}>
-            Two-factor
+            Settings
           </Link>
           {user.role === "admin" && (
             <>

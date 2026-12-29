@@ -60,7 +60,8 @@ describe("Sessions", () => {
     expect(await screen.findByText("This device")).toBeInTheDocument();
     expect(screen.getByText("Unknown device")).toBeInTheDocument();
     expect(screen.getAllByText("203.0.113.5").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Firefox on Linux").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Unknown IP/)).toBeInTheDocument();
     expect(screen.getAllByText(/5 minutes ago/).length).toBeGreaterThan(0);
     // hostile UA is text, not markup
     expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
@@ -72,7 +73,7 @@ describe("Sessions", () => {
     rows = [mk({ id: "a", current: true }), mk({ id: "b", ip: "198.51.100.7" })];
     api();
     open();
-    const row = (await screen.findByText("198.51.100.7")).closest("tr")!;
+    const row = (await screen.findByText("198.51.100.7")).closest("li")!;
     fireEvent.click(within(row).getByRole("button", { name: /revoke/i }));
     expect(revoked).toEqual([]);
     fireEvent.click(within(row).getByRole("button", { name: /confirm revoke/i }));

@@ -17,6 +17,7 @@ from cvenom.auth.users import (
     LastAdmin,
     consume_resets,
     create_reset,
+    delete_user,
     revoke_sessions,
     update_user,
 )
@@ -24,6 +25,7 @@ from cvenom.models import Invite, User, UserSession
 
 from .deps import SessionDep, require_admin, require_user
 from .ratelimit import enforce_password_change_limits, rate_limit
+from .routes_auth import clear_refresh
 
 # Router-level limiter dependencies run before each endpoint's own auth dependency.
 router = APIRouter(prefix="/api/auth", dependencies=[Depends(rate_limit("api"))])
@@ -184,6 +186,39 @@ async def change_password(
         _change_password_sync, session, user, request.state.claims.sid, body
     )
     return Response(status_code=204)
+
+
+# ---------------------------------------------------------------- own account
+
+
+class DeleteAccountBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: str = Field(max_length=1024)
+
+
+def _delete_account_sync(session: Session, user: User, password: str) -> None:
+    if not verify_password(user.password_hash, password):
+        # 403, not 401: the access token is fine, so the client must not refresh or sign out.
+        _error(403, "invalid_credentials")
+    try:
+        delete_user(session, user, _now())
+    except LastAdmin:
+        _error(409, "last_admin")
+
+
+@router.post("/account/delete", status_code=204)
+async def delete_account(
+    request: Request,
+    body: DeleteAccountBody,
+    user: User = Depends(require_user),
+    session: Session = SessionDep,
+) -> Response:
+    """Delete the signed-in user's own account. Cannot be undone."""
+    await enforce_password_change_limits(request, user.id)  # before any argon2 work
+    await run_in_threadpool(_delete_account_sync, session, user, body.password)
+    resp = Response(status_code=204)
+    clear_refresh(resp)
+    return resp
 
 
 # ---------------------------------------------------------------- invites

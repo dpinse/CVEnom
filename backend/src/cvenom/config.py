@@ -73,6 +73,9 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     # Where users open CVEnom, e.g. https://cvenom.example.com: links in the brief email. Unset = no links.
     app_url: str | None = None
+    # Who runs this deployment and how to reach them: public, shown on the policy pages.
+    operator_name: str | None = None
+    contact_email: str | None = None
 
     @field_validator("app_url")
     @classmethod

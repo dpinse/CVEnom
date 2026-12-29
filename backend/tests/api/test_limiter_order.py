@@ -118,6 +118,7 @@ NEW_ROUTES = {
     ("/api/auth/users", "GET"), ("/api/auth/users/{user_id}", "PATCH"),
     ("/api/auth/users/{user_id}/sessions/revoke", "POST"),
     ("/api/auth/users/{user_id}/reset", "POST"), ("/api/auth/password", "POST"),
+    ("/api/auth/account/delete", "POST"),
     ("/api/auth/invites", "GET"), ("/api/auth/invites/{invite_id}", "DELETE"),
     ("/api/alerts/deliveries", "GET"), ("/api/alerts/rules/{rule_id}/test", "POST"),
 }

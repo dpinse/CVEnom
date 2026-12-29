@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { POLICIES } from "../lib/policies";
 import { Text } from "../lib/text";
 import { startBootstrap } from "../lib/useAuth";
 import { AlertBar } from "./AlertBar";
@@ -55,6 +56,17 @@ export function Shell() {
       <main id="main" tabIndex={-1}>
         <Outlet />
       </main>
+      <footer className="sitefoot gutter">
+        <nav aria-label="Policies">
+          <ul>
+            {POLICIES.map((p) => (
+              <li key={p.key}>
+                <NavLink to={`/${p.key}`}>{p.title}</NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </footer>
       <DrawerHost />
     </>
   );

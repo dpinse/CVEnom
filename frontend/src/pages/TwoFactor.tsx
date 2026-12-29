@@ -9,7 +9,7 @@ const TOTAL = 10;
 const LOW = 3;
 
 /**
- * Account → Two-factor. Only the status (enabled, codes remaining) goes through the query cache.
+ * Settings → Two-factor. Only the status (enabled, codes remaining) goes through the query cache.
  * New recovery codes come straight from a direct request into local state, never a cache, URL or
  * storage, and are dropped on "Done".
  */
@@ -27,8 +27,8 @@ export default function TwoFactor() {
 
   const s = status.data;
   return (
-    <section className="page gutter">
-      <h1>Two-factor authentication</h1>
+    <section>
+      <h2>Two-factor authentication</h2>
       {status.isPending && <p role="status">Loading…</p>}
       {status.isError && <p className="form-errors">Could not load the two-factor status.</p>}
       {s && (
@@ -49,8 +49,8 @@ export default function TwoFactor() {
       {codes ? (
         <RecoveryCodes codes={codes} onDone={() => setCodes(null)} />
       ) : (
-        <div className="authcard">
-          <h2>New recovery codes</h2>
+        <div>
+          <h3>New recovery codes</h3>
           <CodeForm
             hint="Enter a current code from your authenticator app. Your old recovery codes will stop working."
             submitLabel="Get new recovery codes"

@@ -55,6 +55,9 @@ async function signedInAdmin(page: Page) {
       },
     ]),
   );
+  await page.route("**/api/auth/mfa", (r) =>
+    json(r, { enabled: true, enrolled_at: null, recovery_codes_remaining: 10 }),
+  );
   await page.route("**/api/vendors*", (r) => json(r, [{ vendor: "cisco", label: "Cisco", cves: 302 }]));
   await page.route("**/api/brief/email", (r) =>
     json(r, { hour: 7, tz: "America/Argentina/Buenos_Aires", available: true }),
@@ -155,6 +158,9 @@ const PAGES: [string, string, string][] = [
   ["invites", "/admin/invites", "Invites"],
   ["alert rules", "/admin/alerts", "Alert rules"],
   ["sessions", "/account/sessions", "Sessions"],
+  ["change password", "/account/password", "Change password"],
+  ["two-factor", "/account/two-factor", "Two-factor authentication"],
+  ["privacy policy", "/privacy", "Privacy policy"],
 ];
 
 for (const [name, path, heading] of PAGES) {
@@ -188,6 +194,8 @@ test("phone width: the main nav is a tab bar at the bottom that covers no conten
   expect(Math.round(bar.y + bar.height)).toBe(852);
   const row = (await last.boundingBox())!;
   expect(row.y + row.height).toBeLessThanOrEqual(bar.y);
+  const policy = (await page.getByRole("link", { name: "Report a security problem" }).boundingBox())!;
+  expect(policy.y + policy.height).toBeLessThanOrEqual(bar.y);
 });
 
 test("axe: no serious or critical violations on the watchlist and software page", async ({ page }) => {
@@ -197,3 +205,18 @@ test("axe: no serious or critical violations on the watchlist and software page"
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`axe: no serious or critical violations on settings with the delete form open (${colorScheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await signedInAdmin(page);
+    await page.goto("/account/delete");
+    await page.getByRole("button", { name: "Delete account" }).click();
+    await expect(page.getByLabel("Enter your password to confirm")).toBeFocused();
+    await expectFitsWidth(page);
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+  });
+}

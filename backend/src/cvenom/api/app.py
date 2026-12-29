@@ -135,6 +135,11 @@ def create_app(
 
     @app.get("/api/health")
     def health() -> dict:
-        return {"status": "ok", "public_read": settings.public_read}
+        return {
+            "status": "ok",
+            "public_read": settings.public_read,
+            "operator_name": settings.operator_name,
+            "contact_email": settings.contact_email,
+        }
 
     return app

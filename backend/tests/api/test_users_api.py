@@ -21,7 +21,7 @@ from cvenom.auth.users import (
     update_user,
 )
 from cvenom.config import get_settings
-from cvenom.models import Invite, User
+from cvenom.models import AlertRule, Invite, User, UserSession, WatchItem
 from mfa_helpers import full_login
 
 PW = "correct horse battery"
@@ -550,3 +550,50 @@ def test_invite_from_active_admin_still_works(db_session):
     a, b, c, reset, invite = _rogue_setup(db_session)
     assert accept_invite(db_session, invite, PW).email == "fresh@example.com"
     assert accept_invite(db_session, reset, NEW_PW).id == b.id
+
+
+# ------------------------------------------------------------ delete own account
+
+DELETE = "/api/auth/account/delete"
+
+
+async def test_delete_account_removes_the_user_and_everything_private(ctx):
+    db, member, admin = ctx["db"], ctx["member"], ctx["admin"]
+    mid = member.id
+    db.add_all([
+        WatchItem(user_id=mid, vendor="cisco", product="", label="Cisco"),
+        Invite(email="m@example.com", role="member", token_hash="h1", created_by=admin.id,
+               expires_at=datetime.now(UTC), used_at=datetime.now(UTC)),
+        AlertRule(name="kept", kind="kev_added", created_by=mid),
+    ])
+    db.flush()
+    async with client(ctx["app"]) as c:
+        r = await c.post(DELETE, json={"password": PW}, headers=ctx["mh"])
+        assert r.status_code == 204
+        assert "Max-Age=0" in r.headers["set-cookie"]
+        assert (await c.get("/api/auth/me", headers=ctx["mh"])).status_code == 401
+        assert (await c.get("/api/auth/me", headers=ctx["ah"])).status_code == 200
+    db.expire_all()
+    assert db.get(User, mid) is None
+    for model in (UserSession, WatchItem):
+        assert db.scalars(select(model).where(model.user_id == mid)).all() == []
+    assert db.scalars(select(Invite).where(Invite.email == "m@example.com")).all() == []
+    assert db.scalars(select(AlertRule).where(AlertRule.name == "kept")).one().created_by is None
+
+
+async def test_delete_account_needs_auth_and_the_password_and_is_rate_limited(ctx):
+    async with client(ctx["app"]) as c:
+        assert (await c.post(DELETE, json={"password": PW})).status_code == 401
+        rs = [await c.post(DELETE, json={"password": "nope"}, headers=ctx["mh"]) for _ in range(12)]
+    assert (rs[0].status_code, rs[0].json()) == (403, {"error": "invalid_credentials"})
+    assert rs[-1].status_code == 429
+    assert ctx["db"].get(User, ctx["member"].id) is not None
+
+
+async def test_the_last_active_admin_cannot_delete_their_account(ctx):
+    db = ctx["db"]
+    async with client(ctx["app"]) as c:
+        r = await c.post(DELETE, json={"password": PW}, headers=ctx["ah"])
+        assert (r.status_code, r.json()) == (409, {"error": "last_admin"})
+        mk(db, "a2@example.com", "admin")
+        assert (await c.post(DELETE, json={"password": PW}, headers=ctx["ah"])).status_code == 204
