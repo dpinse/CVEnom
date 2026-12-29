@@ -1,7 +1,9 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { DeleteAccount } from "./components/DeleteAccount";
 import { PublicOrUser, RequireAdmin, RequireUser } from "./components/guards";
 import { isIso3166Alpha2 } from "./lib/iso3166";
+import { POLICIES } from "./lib/policies";
 import { CVE_ID_RE } from "./lib/selection";
 import { safeHref } from "./lib/text";
 import { Shell } from "./components/Shell";
@@ -16,12 +18,14 @@ import Login from "./pages/Login";
 import NotFound from "./pages/NotFound";
 import StoryPage from "./pages/StoryPage";
 import Sessions from "./pages/Sessions";
+import Settings from "./pages/Settings";
 import Threats from "./pages/Threats";
 import TwoFactor from "./pages/TwoFactor";
 import Watchlist from "./pages/Watchlist";
 
 // The threat page (and the CWE name map it pulls in) stay out of the initial bundle.
 const ThreatPage = lazy(() => import("./pages/ThreatPage"));
+const Policy = lazy(() => import("./pages/Policy"));
 
 const sevForMinCvss = (n: number) => (n >= 9 ? "crit" : n >= 7 ? "high,crit" : null);
 
@@ -73,15 +77,31 @@ export function AppRoutes() {
           <Route path="history" element={<LegacyThreatsRedirect />} />
           <Route path="search" element={<LegacyThreatsRedirect />} />
         </Route>
+        {/* Outside the guards: readable without an account even when the radar is private. */}
+        {POLICIES.map(({ key }) => (
+          <Route
+            key={key}
+            path={key}
+            element={
+              <Suspense fallback={<div className="shell-loading gutter" role="status" aria-busy="true" />}>
+                <Policy key={key} page={key} />
+              </Suspense>
+            }
+          />
+        ))}
         <Route path="login" element={<Login />} />
         {/* The secret is in the fragment (#<token>), never the path: see AcceptInvite. */}
         <Route path="invite" element={<AcceptInvite mode="invite" />} />
         <Route path="reset" element={<AcceptInvite mode="reset" />} />
         <Route element={<RequireUser />}>
           <Route path="watchlist" element={<Watchlist />} />
-          <Route path="account/sessions" element={<Sessions />} />
-          <Route path="account/password" element={<ChangePassword />} />
-          <Route path="account/two-factor" element={<TwoFactor />} />
+          <Route path="account" element={<Settings />}>
+            <Route path="settings" element={<Navigate to="/account/sessions" replace />} />
+            <Route path="sessions" element={<Sessions />} />
+            <Route path="password" element={<ChangePassword />} />
+            <Route path="two-factor" element={<TwoFactor />} />
+            <Route path="delete" element={<DeleteAccount />} />
+          </Route>
         </Route>
         <Route element={<RequireAdmin />}>
           <Route path="admin/alerts" element={<AdminAlerts />} />

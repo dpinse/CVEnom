@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { ApiError, AuthError, api, getApiClient } from "../lib/api";
 import { MAX_PASSWORD_INPUT, MIN_PASSWORD, POLICY_MESSAGE, passwordProblems } from "../lib/password";
 import { qk } from "../lib/queries";
-import { AuthCard, ErrorSummary, Field, ShowToggle, commonError } from "../components/formParts";
+import { ErrorSummary, Field, ShowToggle, commonError } from "../components/formParts";
 
 export default function ChangePassword() {
   const qc = useQueryClient();
@@ -77,7 +77,8 @@ export default function ChangePassword() {
 
   const type = show ? "text" : "password";
   return (
-    <AuthCard title="Change password">
+    <section>
+      <h2>Change password</h2>
       <p className="form-hint">Other devices will be signed out. This device stays signed in.</p>
       <form className="authform" onSubmit={(e) => void onSubmit(e)}>
         <ErrorSummary errors={errors} tick={tick} />
@@ -116,6 +117,6 @@ export default function ChangePassword() {
           Change password
         </button>
       </form>
-    </AuthCard>
+    </section>
   );
 }

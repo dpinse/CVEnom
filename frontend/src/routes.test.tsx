@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { useLocation } from "react-router-dom";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -58,22 +58,28 @@ describe("guards", () => {
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Sessions" })).toBeNull();
   });
-  test("a signed-in user reaches /account/password", async () => {
-    handlers();
-    signIn(member);
-    at("/account/password");
-    expect(await screen.findByRole("heading", { name: "Change password" })).toBeInTheDocument();
-  });
-  test("a signed-in user reaches /account/two-factor", async () => {
+  test.each([
+    ["settings", "Sessions", "/account/sessions"],
+    ["sessions", "Sessions", "/account/sessions"],
+    ["password", "Change password", "/account/password"],
+    ["two-factor", "Two-factor authentication", "/account/two-factor"],
+    ["delete", "Delete account", "/account/delete"],
+  ])("/account/%s shows %s beside the settings menu", async (p, heading, path) => {
     handlers();
     server.use(
+      http.get("http://localhost/api/auth/sessions", () => HttpResponse.json([])),
       http.get("http://localhost/api/auth/mfa", () =>
         HttpResponse.json({ enabled: true, enrolled_at: null, recovery_codes_remaining: 10 }),
       ),
     );
     signIn(member);
-    at("/account/two-factor");
-    expect(await screen.findByRole("heading", { name: "Two-factor authentication" })).toBeInTheDocument();
+    at(`/account/${p}`);
+    expect(await screen.findByRole("heading", { level: 2, name: heading })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByTestId("loc")).toHaveTextContent(path);
+    const menu = within(screen.getByRole("navigation", { name: "Settings" }));
+    expect(menu.getByRole("link", { current: "page" })).toHaveAttribute("href", path);
   });
   test("public server: a guest sees the dashboard and search", async () => {
     handlers({ publicRead: true });

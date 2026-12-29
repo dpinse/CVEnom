@@ -123,15 +123,23 @@ async def test_health_and_headers(db_session):
     async with client(make_app(db_session)) as c:
         r = await c.get("/api/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "public_read": True}
+    assert r.json() == {
+        "status": "ok", "public_read": True, "operator_name": None, "contact_email": None,
+    }
     assert_security_headers(r)
     assert "cache-control" not in r.headers
 
 
-async def test_health_reports_public_read_false(db_session):
-    async with client(make_app(db_session, public_read=False)) as c:
+async def test_health_reports_configured_values(db_session):
+    app = make_app(
+        db_session, public_read=False, operator_name="Example Ltd", contact_email="s@example.com"
+    )
+    async with client(app) as c:
         r = await c.get("/api/health")
-    assert r.json() == {"status": "ok", "public_read": False}
+    assert r.json() == {
+        "status": "ok", "public_read": False,
+        "operator_name": "Example Ltd", "contact_email": "s@example.com",
+    }
 
 
 async def test_docs_disabled_by_default(db_session):

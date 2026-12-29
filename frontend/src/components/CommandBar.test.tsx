@@ -126,9 +126,7 @@ describe("user menu", () => {
     signIn(member);
     bar();
     openMenu(/member@example\.com/);
-    expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute("href", "/account/sessions");
-    expect(screen.getByRole("link", { name: "Change password" })).toHaveAttribute("href", "/account/password");
-    expect(screen.getByRole("link", { name: "Two-factor" })).toHaveAttribute("href", "/account/two-factor");
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/account/sessions");
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Alerts" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Invites" })).toBeNull();
@@ -150,10 +148,10 @@ describe("user menu", () => {
     const trigger = screen.getByRole("button", { name: /member@example\.com/ });
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
-    screen.getByRole("link", { name: "Sessions" }).focus();
+    screen.getByRole("link", { name: "Settings" }).focus();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("link", { name: "Sessions" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
     expect(trigger).toHaveFocus();
   });
   test("an email with entities is rendered through Text", () => {

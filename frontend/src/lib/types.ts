@@ -23,6 +23,9 @@ export interface ValidationErrorBody extends ErrorBody {
 export interface Health {
   status: "ok";
   public_read: boolean;
+  /** Shown on the policy pages; null when the deployment has not set them. */
+  operator_name?: string | null;
+  contact_email?: string | null;
 }
 export interface TokenResponse {
   access_token: string;

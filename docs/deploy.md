@@ -310,6 +310,14 @@ same-origin module worker; React and MapLibre set styles through the CSSOM, whic
 
 ## Exposure settings
 
+- `OPERATOR_NAME`, `CONTACT_EMAIL`: who runs this deployment and how to reach them. Shown publicly on
+  `/privacy`, `/terms`, `/accessibility` and `/security`, so set both before going public. The text
+  is in `frontend/src/pages/Policy.tsx` and describes the default settings: read it first, and
+  change it if yours differ (session length, retention, hosting). It also makes promises in your
+  name (reply times, no legal action against good-faith researchers).
+  Users delete their own account under Settings. To do it for someone who cannot sign in, remove their
+  `app_user` row and `invite` rows; sessions and watchlists go with the user. Either way, alert rules
+  keep the address until an admin removes it there.
 - `PUBLIC_READ` (default `true`): anonymous read-only access to radar data. Set `false` to require
   login for everything.
 - `CORS_ORIGINS`: JSON list of exact origins, e.g. `'["https://cvenom.example.com"]'`. No wildcards.
@@ -329,7 +337,7 @@ same-origin module worker; React and MapLibre set styles through the CSSOM, whic
   password can bind their own authenticator to it. The same applies after an MFA reset.
 - The admin **Users** page shows each account's **Two-factor** status ("On" / "Not set up") and
   offers "Reset MFA" (signs the user out everywhere; they enroll again at the next sign-in).
-- Lost device: sign in with a recovery code, then generate new ones (Account → Two-factor). If the
+- Lost device: sign in with a recovery code, then generate new ones (Settings → Two-factor). If the
   last admin has neither, use `reset-mfa --email` (see "First run").
 
 ## Alert rules

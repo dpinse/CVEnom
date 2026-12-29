@@ -239,7 +239,7 @@
 .search .tbl-wrap[aria-busy="true"] {
   opacity: 0.7;
 }
-/* Plain data tables (users, invites, sessions, alert deliveries). On a phone the table keeps a
+/* Plain data tables (users, invites, alert deliveries). On a phone the table keeps a
    readable width and the wrapper scrolls, rather than squeezing columns to a letter wide. */
 .stable-wrap {
   /* relative: the sr-only "Actions" header is absolute, and would otherwise escape the scroller and widen the page */

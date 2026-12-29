@@ -56,7 +56,7 @@ def _set_refresh(response: Response, request: Request, raw: str) -> None:
     response.headers.append("set-cookie", _cookie(raw, days * 86400))
 
 
-def _clear_refresh(response: Response) -> None:
+def clear_refresh(response: Response) -> None:
     response.headers.append("set-cookie", _cookie("", 0))
 
 
@@ -151,7 +151,7 @@ def _refresh_sync(session: Session, request: Request, raw: str) -> JSONResponse:
         return _error(401, "invalid_token")
     except InvalidToken:
         resp = _error(401, "invalid_token")
-        _clear_refresh(resp)
+        clear_refresh(resp)
         return resp
     user = session.get(User, row.user_id)
     access = issue_access(session, user, row.id, now)  # type: ignore[arg-type]
@@ -176,7 +176,7 @@ async def refresh(request: Request, session: Session = SessionDep) -> JSONRespon
         return _error(401, "invalid_token")
     if len(raw) > _MAX_REFRESH_LEN:
         resp = _error(401, "invalid_token")
-        _clear_refresh(resp)
+        clear_refresh(resp)
         return resp
     return await run_in_threadpool(_refresh_sync, session, request, raw)
 
@@ -195,7 +195,7 @@ def logout(
         row.revoked_at = _now()
         session.flush()
     resp = Response(status_code=204)
-    _clear_refresh(resp)
+    clear_refresh(resp)
     return resp
 
 

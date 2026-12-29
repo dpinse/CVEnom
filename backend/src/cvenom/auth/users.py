@@ -203,6 +203,16 @@ def revoke_sessions(session: Session, user_id: int, now: datetime, *,
     return count
 
 
+def delete_user(session: Session, user: User, now: datetime) -> None:
+    """Delete an account for good. Sessions, MFA and watchlists cascade; alert rules the
+    user made stay (they belong to the site). Raises LastAdmin like update_user."""
+    # Deactivating first takes the admin lock, revokes sessions and voids invites they issued.
+    update_user(session, user, is_active=False, now=now)
+    session.execute(delete(Invite).where(Invite.email == user.email))
+    session.delete(user)
+    session.flush()
+
+
 def update_user(session: Session, target: User, *, role: str | None = None,
                 is_active: bool | None = None, now: datetime | None = None) -> User:
     """Change role / active flag. Deactivation revokes all sessions in the same

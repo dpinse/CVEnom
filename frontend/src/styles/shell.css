@@ -348,10 +348,6 @@ header.command {
   .tabicon {
     display: block;
   }
-  /* the last content clears the fixed bar */
-  main {
-    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
-  }
 }
 
 .seg {

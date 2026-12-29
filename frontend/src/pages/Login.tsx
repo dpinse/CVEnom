@@ -11,6 +11,7 @@ import { CodeForm, EnrollStep, RecoveryCodes } from "../components/MfaSteps";
 const NOTICES: Record<string, string> = {
   "session-expired": "Your session expired — please sign in again",
   "account-created": "Account created — please sign in",
+  "account-deleted": "Your account was deleted",
   "password-reset": "Password reset — please sign in",
 };
 

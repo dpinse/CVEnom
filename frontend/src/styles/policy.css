@@ -1,0 +1,137 @@
+/* Policy pages and the site footer that links to them. Tokens only. */
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+main {
+  flex: 1 0 auto;
+}
+.sitefoot {
+  border-top: 1px solid var(--line);
+  padding-block: 14px;
+  font-size: 13px;
+}
+.sitefoot ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.sitefoot a {
+  display: inline-block;
+  padding-block: 4px;
+  color: var(--muted);
+}
+.sitefoot a:hover,
+.sitefoot a[aria-current="page"] {
+  color: var(--text);
+}
+
+.policy {
+  max-width: 1040px;
+  width: 100%;
+  margin-inline: auto;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.policy-date {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+.policy-text {
+  max-width: 70ch;
+}
+.policy-text section:first-child h2 {
+  margin-top: 0;
+}
+.policy-toc {
+  margin-bottom: 24px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.policy-toc p,
+.policy-toc summary {
+  margin: 0;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-weight: 600;
+}
+.policy-toc summary {
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+.policy-toc ol {
+  list-style: none;
+  margin: 0;
+  padding: 10px 0 0;
+}
+.policy-toc a {
+  display: block;
+  padding: 6px 0 6px 14px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+  text-decoration: none;
+}
+.policy-toc a:hover {
+  color: var(--text);
+}
+.policy-toc a[aria-current] {
+  color: var(--text);
+  border-left-color: var(--scope);
+  box-shadow: inset 1px 0 0 var(--scope);
+}
+@media (min-width: 1100px) {
+  .policy-cols {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 56px;
+    align-items: start;
+  }
+  .policy-toc {
+    position: sticky;
+    top: 72px; /* clears the sticky command bar */
+    max-height: calc(100dvh - 96px);
+    overflow-y: auto;
+    margin: 0;
+  }
+  .policy-toc p {
+    padding-top: 0;
+  }
+}
+.policy h2 {
+  margin: 28px 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  scroll-margin-top: 72px; /* clears the sticky command bar */
+}
+.policy h3 {
+  margin: 16px 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.policy section p {
+  margin: 0 0 10px;
+}
+.policy section ul {
+  margin: 0 0 10px;
+  padding-left: 1.3em;
+}
+.policy section li {
+  margin-block: 4px;
+}
+.policy code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  /* the footer is the last content now, so it clears the fixed tab bar instead of main */
+  .sitefoot {
+    padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+  }
+}
