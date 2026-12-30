@@ -426,6 +426,57 @@ def test_redis_lock_token_semantics():
     assert "cvenom:lock:n" not in r.d
 
 
+def _renewals(monkeypatch, results, ttl=1000):
+    """Take a lock whose renewals return ``results`` in turn; gives the lease of each renewal."""
+    import threading
+
+    from cvenom import tasks
+
+    leases = []
+
+    class FakeRedis:
+        def set(self, k, v, nx=False, ex=None):
+            leases.append(ex)
+            return True
+
+        def eval(self, script, numkeys, key, token, *lease):
+            if not lease:  # release
+                return 1
+            leases.append(lease[0])
+            result = results.pop(0)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+    monkeypatch.setattr(tasks, "LOCK_RENEW_EVERY", 0.01)
+    lock = tasks.RedisLock(FakeRedis())
+    assert lock.acquire("n", ttl)
+    [thread] = [t for t in threading.enumerate() if t.name == "lock-n"]
+    return lock, thread, leases
+
+
+def test_redis_lock_is_short_and_renewed_until_released(monkeypatch):
+    from cvenom import tasks
+
+    lock, thread, leases = _renewals(monkeypatch, [1, ConnectionError("blip"), 1] + [1] * 500)
+    while len(leases) < 5:
+        thread.join(0.01)
+    assert thread.is_alive()  # a failed renewal did not end it
+    assert set(leases) == {tasks.LOCK_LEASE}
+    lock.release("n")
+    thread.join(5)
+    assert not thread.is_alive()
+
+
+def test_redis_lock_stops_renewing_when_lost_or_past_its_limit(monkeypatch, caplog):
+    _, thread, leases = _renewals(monkeypatch, [0])
+    thread.join(5)
+    assert not thread.is_alive() and "was lost" in caplog.text
+    _, thread, leases = _renewals(monkeypatch, [1] * 500, ttl=1)
+    thread.join(5)
+    assert not thread.is_alive() and set(leases) == {1}
+
+
 def test_celery_config():
     from cvenom.config import get_settings
     from cvenom.tasks import celery_app, run_collector_task
@@ -664,8 +715,23 @@ def _patch_bootstrap(monkeypatch, last_runs):
 
     queued: list[str] = []
     monkeypatch.setattr(tasks, "_collector_last_runs", lambda: last_runs)
+    monkeypatch.setattr(tasks, "_lock_held", lambda name: False)
     monkeypatch.setattr(tasks.run_collector_task, "delay", lambda name: queued.append(name))
     return tasks, queued
+
+
+def test_bootstrap_collectors_retries_after_a_leftover_lock(monkeypatch):
+    from cvenom import tasks
+
+    held = sorted(tasks.REGISTRY)[0]
+    tasks, queued = _patch_bootstrap(monkeypatch, {})
+    later = []
+    monkeypatch.setattr(tasks, "_lock_held", lambda name: name == held)
+    monkeypatch.setattr(tasks.run_collector_task, "apply_async",
+                        lambda args, countdown: later.append((args, countdown > tasks.LOCK_LEASE)))
+    tasks.bootstrap_collectors()
+    assert later == [((held,), True)]
+    assert set(queued) == set(tasks.REGISTRY) - {held}
 
 
 def test_bootstrap_collectors_registered_on_worker_ready():
@@ -717,6 +783,7 @@ def test_bootstrap_collectors_survives_enqueue_failure(monkeypatch, caplog):
             raise RuntimeError("broker down")
 
     monkeypatch.setattr(tasks, "_collector_last_runs", lambda: {})
+    monkeypatch.setattr(tasks, "_lock_held", lambda name: False)
     monkeypatch.setattr(tasks.run_collector_task, "delay", flaky)
     with caplog.at_level("WARNING", logger="cvenom.tasks"):
         tasks.bootstrap_collectors()

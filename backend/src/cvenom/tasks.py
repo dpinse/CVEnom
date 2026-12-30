@@ -41,6 +41,10 @@ from cvenom.pipeline import ingest, persist_events, purge_old_geo_events, purge_
 log = logging.getLogger(__name__)
 
 LOCK_PREFIX = "cvenom:lock:"
+# A held lock lives this long and its holder keeps renewing it, so a worker killed mid-run
+# (deploy, crash) blocks the next run for a minute at most.
+LOCK_LEASE = 60
+LOCK_RENEW_EVERY = LOCK_LEASE / 3
 # Each incremental window starts this long before the previous run started, so a
 # record published/modified late (or with source-side clock skew) is not missed.
 # Upserts are idempotent, so the overlap is free.
@@ -66,6 +70,10 @@ _RELEASE_LUA = (
     "if redis.call('get', KEYS[1]) == ARGV[1] then "
     "return redis.call('del', KEYS[1]) else return 0 end"
 )
+_RENEW_LUA = (
+    "if redis.call('get', KEYS[1]) == ARGV[1] then "
+    "return redis.call('expire', KEYS[1], ARGV[2]) else return 0 end"
+)
 
 
 # One lazily-created client (one connection pool) shared by every default lock,
@@ -87,20 +95,45 @@ def _default_redis_client() -> Any:
 
 
 class RedisLock:
-    """Per-collector lock: SET NX EX; release deletes only if we still hold it."""
+    """Per-collector lock: SET NX EX, renewed by a thread until released or ``ttl`` seconds have
+    passed (so a hung run cannot hold it forever); release deletes only if we still hold it."""
 
     def __init__(self, client: Any = None) -> None:
         self._client = client  # injectable (tests); None -> shared module client
         self._token = uuid.uuid4().hex
+        self._stop = threading.Event()
 
     @property
     def client(self) -> Any:
         return self._client if self._client is not None else _default_redis_client()
 
     def acquire(self, name: str, ttl: int) -> bool:
-        return bool(self.client.set(LOCK_PREFIX + name, self._token, nx=True, ex=ttl))
+        deadline = time.monotonic() + ttl
+        if not self.client.set(LOCK_PREFIX + name, self._token, nx=True, ex=min(ttl, LOCK_LEASE)):
+            return False
+        self._stop = threading.Event()
+        threading.Thread(
+            target=self._renew, args=(name, deadline, self._stop), name=f"lock-{name}", daemon=True
+        ).start()
+        return True
+
+    def _renew(self, name: str, deadline: float, stop: threading.Event) -> None:
+        while not stop.wait(LOCK_RENEW_EVERY):
+            left = int(deadline - time.monotonic())
+            if left <= 0:
+                return
+            try:
+                if not self.client.eval(
+                    _RENEW_LUA, 1, LOCK_PREFIX + name, self._token, min(left, LOCK_LEASE)
+                ):
+                    if not stop.is_set():
+                        log.warning("lock for %s was lost during the run", name)
+                    return
+            except Exception as exc:  # Redis hiccup: the lease outlives two missed renewals
+                log.warning("lock renewal failed for %s: %s", name, type(exc).__name__)
 
     def release(self, name: str) -> None:
+        self._stop.set()
         # Atomic compare-and-delete: never delete another worker's lock.
         self.client.eval(_RELEASE_LUA, 1, LOCK_PREFIX + name, self._token)
 
@@ -133,7 +166,7 @@ def run_collector(name: str, *, session_factory=session_scope, lock: CollectorLo
     summary = {"collector": name, "ok": False, "cves": 0, "stories": 0, "events": [], "events_persisted": 0, "skipped": False,
                "published": False}
     # The Redis lock is the cheap skip; the row lock (FOR UPDATE) below is the
-    # correctness guarantee. TTL is 2x cadence so a slow run rarely outlives it.
+    # correctness guarantee. It is held for at most 2x cadence, so a slow run rarely outlives it.
     if not lock.acquire(name, 2 * cls.cadence_seconds):
         log.info("collector %s already running; skipping", name)
         summary["skipped"] = True
@@ -157,7 +190,7 @@ def run_collector(name: str, *, session_factory=session_scope, lock: CollectorLo
             collector = cls(since=since, state=state)
             try:
                 # Overall deadline: httpx timeouts are per read, so a trickling upstream could
-                # hold the worker forever. cadence < lock TTL (2x cadence), so no run overlaps.
+                # hold the worker forever. cadence < the lock's limit (2x cadence), so no run overlaps.
                 result = asyncio.run(asyncio.wait_for(collector.run(), cls.cadence_seconds))
             except TimeoutError as exc:
                 collector.last_error = exc
@@ -271,13 +304,22 @@ def _collector_last_runs() -> dict[str, datetime | None]:
         return dict(session.execute(select(CollectorRun.collector, CollectorRun.last_run)).all())
 
 
+def _lock_held(name: str) -> bool:
+    try:
+        return bool(_default_redis_client().exists(LOCK_PREFIX + name))
+    except Exception as exc:
+        log.warning("lock lookup failed for %s: %s", name, type(exc).__name__)
+        return False
+
+
 @worker_ready.connect
 def bootstrap_collectors(*args: Any, **kwargs: Any) -> None:
     """At worker start, queue a run of every registered collector that is stale: never run
     (no row or NULL last_run) or last run longer ago than its cadence. A fresh deploy fills in
     at once, while a restart or hot-reload loop only re-runs what is due. If the database is
     unreachable nothing is queued (beat still covers it). The per-collector Redis lock still
-    prevents double runs; collectors without a key skip as usual."""
+    prevents double runs; collectors without a key skip as usual. A lock still held may be one the
+    previous worker left when it was killed: that run is queued for after its lease ends."""
     try:
         last_runs = _collector_last_runs()
     except Exception as exc:
@@ -289,7 +331,10 @@ def bootstrap_collectors(*args: Any, **kwargs: Any) -> None:
         if last is not None and now - last < timedelta(seconds=cls.cadence_seconds):
             continue
         try:
-            run_collector_task.delay(name)
+            if _lock_held(name):
+                run_collector_task.apply_async((name,), countdown=LOCK_LEASE + 5)
+            else:
+                run_collector_task.delay(name)
         except Exception as exc:
             log.warning("collector bootstrap enqueue failed for %s: %s", name, type(exc).__name__)
 
