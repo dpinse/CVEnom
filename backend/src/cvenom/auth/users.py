@@ -1,7 +1,7 @@
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,7 @@ from cvenom.auth.passwords import (
     validate_password,
     verify_password,
 )
-from cvenom.models import Invite, MfaTicket, User, UserSession
+from cvenom.models import AlertRecipient, Invite, MfaTicket, User, UserSession
 
 _ROLES = ("admin", "member")
 _PURPOSES = ("invite", "reset")
@@ -204,11 +204,13 @@ def revoke_sessions(session: Session, user_id: int, now: datetime, *,
 
 
 def delete_user(session: Session, user: User, now: datetime) -> None:
-    """Delete an account for good. Sessions, MFA and watchlists cascade; alert rules the
-    user made stay (they belong to the site). Raises LastAdmin like update_user."""
+    """Delete an account for good. Sessions, MFA and watchlists cascade; alert rules
+    stay (they belong to the site) but stop sending to this address. Raises LastAdmin like update_user."""
     # Deactivating first takes the admin lock, revokes sessions and voids invites they issued.
     update_user(session, user, is_active=False, now=now)
     session.execute(delete(Invite).where(Invite.email == user.email))
+    # Admins type recipient addresses by hand, so their case can differ from the account's.
+    session.execute(delete(AlertRecipient).where(func.lower(AlertRecipient.email) == _norm(user.email)))
     session.delete(user)
     session.flush()
 

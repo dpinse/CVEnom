@@ -21,7 +21,7 @@ from cvenom.auth.users import (
     update_user,
 )
 from cvenom.config import get_settings
-from cvenom.models import AlertRule, Invite, User, UserSession, WatchItem
+from cvenom.models import AlertRecipient, AlertRule, Invite, User, UserSession, WatchItem
 from mfa_helpers import full_login
 
 PW = "correct horse battery"
@@ -567,6 +567,12 @@ async def test_delete_account_removes_the_user_and_everything_private(ctx):
         AlertRule(name="kept", kind="kev_added", created_by=mid),
     ])
     db.flush()
+    rule_id = db.scalars(select(AlertRule.id).where(AlertRule.name == "kept")).one()
+    db.add_all([
+        AlertRecipient(rule_id=rule_id, channel="email", email=e)
+        for e in ("M@example.com", "other@example.com")
+    ])
+    db.flush()
     async with client(ctx["app"]) as c:
         r = await c.post(DELETE, json={"password": PW}, headers=ctx["mh"])
         assert r.status_code == 204
@@ -579,6 +585,7 @@ async def test_delete_account_removes_the_user_and_everything_private(ctx):
         assert db.scalars(select(model).where(model.user_id == mid)).all() == []
     assert db.scalars(select(Invite).where(Invite.email == "m@example.com")).all() == []
     assert db.scalars(select(AlertRule).where(AlertRule.name == "kept")).one().created_by is None
+    assert db.scalars(select(AlertRecipient.email)).all() == ["other@example.com"]
 
 
 async def test_delete_account_needs_auth_and_the_password_and_is_rate_limited(ctx):

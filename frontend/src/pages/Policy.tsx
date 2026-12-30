@@ -107,8 +107,8 @@ const SECTIONS: Record<PolicyKey, (contact: ReactNode, operator: string) => Sect
             <li>Account details and watchlists: until you remove them or the account is deleted.</li>
             <li>Sign-in records: 7 days after the session ends or expires.</li>
             <li>Invitations: 7 days after they expire, or 30 days after they are used.</li>
-            <li>Addresses in alert rules: until an administrator removes them, even if the account is deleted.</li>
-            <li>Records of alert emails sent: 90 days.</li>
+            <li>Addresses in alert rules: until an administrator removes them or the account with that address is deleted.</li>
+            <li>Records of alert emails sent: 90 days, or until the address is removed from the alert rule.</li>
             <li>Server logs: until newer entries replace them. They are limited by size, not by date.</li>
             <li>Messages you send us: until they are no longer needed, or you ask us to delete them.</li>
           </ul>

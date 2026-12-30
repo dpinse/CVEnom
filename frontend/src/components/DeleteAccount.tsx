@@ -64,7 +64,7 @@ export function DeleteAccount() {
         <strong>Warning: this cannot be undone.</strong> Your account, watchlist, software list, followed CVEs and
         sessions are deleted right away, on every device. To come back you would need a new invitation.
       </p>
-      <p>Alert rules belong to the site and stay. If one sends to your address, ask an admin to remove it.</p>
+      <p>Your email address is also removed from every alert rule.</p>
       {open ? (
         <form ref={formRef} className="authform" onSubmit={(e) => void onSubmit(e)}>
           <ErrorSummary errors={errors} tick={tick} />
