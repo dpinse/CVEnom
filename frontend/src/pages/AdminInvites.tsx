@@ -50,7 +50,12 @@ export default function AdminInvites() {
           key: secretKey(),
           title: "Invite link",
           subject: body.email,
-          label: "Invite link (send it to the invitee)",
+          detail: res.emailed
+            ? "We emailed them this link. Send it yourself only if the email doesn't arrive."
+            : res.emailed === false
+              ? "The email could not be sent. Send them this link yourself."
+              : "This server isn't set up to email invites. Send them this link yourself.",
+          label: "Invite link",
           value: `${location.origin}/invite#${encodeURIComponent(res.token)}`, // fragment: never sent to the server
           expiresAt: res.expires_at,
         },

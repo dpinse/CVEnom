@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -13,6 +14,9 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from cvenom.alerts import invite as invite_email
+from cvenom.alerts.email import send_mail
+from cvenom.alerts.sinks import SinkError
 from cvenom.auth.passwords import MAX_LENGTH, WeakPassword, dummy_verify
 from cvenom.auth.tokens import (
     InvalidToken,
@@ -29,6 +33,7 @@ from .deps import SessionDep, client_ip, require_admin, require_user
 from .ratelimit import enforce_login_limits, rate_limit
 
 router = APIRouter(prefix="/api/auth")
+log = logging.getLogger(__name__)
 
 COOKIE_NAME = "cvenom_refresh"
 COOKIE_PATH = "/api/auth"
@@ -275,6 +280,7 @@ class AcceptBody(BaseModel):
 @router.post("/invites", status_code=201, dependencies=[_API_LIMIT])
 def create_invite_route(
     body: InviteBody,
+    request: Request,
     admin: User = Depends(require_admin),
     session: Session = SessionDep,
 ) -> dict:
@@ -282,7 +288,24 @@ def create_invite_route(
     raw = create_invite(
         session, admin, str(body.email), body.role, INVITE_TTL_HOURS, now=now
     )
-    return {"token": raw, "expires_at": now + timedelta(hours=INVITE_TTL_HOURS)}
+    expires_at = now + timedelta(hours=INVITE_TTL_HOURS)
+    inviter, to = admin.email, str(body.email)
+    session.commit()  # the link must work when the email arrives, and sending must not hold a transaction
+    return {"token": raw, "expires_at": expires_at,
+            "emailed": _email_invite(request.app.state.settings, to, raw, inviter, body.role, now, expires_at)}
+
+
+def _email_invite(settings, to: str, raw: str, inviter: str, role: str, now: datetime, expires_at: datetime):
+    """True: sent. False: failed. None: this server cannot send it. The admin gets the link either way."""
+    # The link needs APP_URL: a request's own Host header could point it at someone else's site.
+    if not (settings.smtp_host and settings.smtp_from_addr and settings.app_url):
+        return None
+    try:
+        send_mail(to, *invite_email.render(raw, inviter, role, now, expires_at, settings.app_url), settings)
+    except SinkError as exc:
+        log.warning("invite email failed: %s", exc)
+        return False
+    return True
 
 
 @router.post("/invites/accept", dependencies=[Depends(rate_limit("auth", identity="ip"))])

@@ -18,7 +18,7 @@ CVEnom is a self-hosted vulnerability and threat radar. It pulls CVE, exploitati
 - **Breaches.** New Have I Been Pwned breaches under Threats → Breaches; one at a vendor you follow is shown in your brief.
 - **Daily brief.** What changed since you last marked it as read (or in the last 24 hours): your vendors first, each row with the reason it is there, then new exploited CVEs, public exploits, KEV deadlines and the most-covered news. Users can also get it by email each day at an hour they pick (needs SMTP; set `APP_URL` for links back to CVEnom).
 - **Alerts.** Admins write rules that fire when a CVE joins KEV: any KEV listing, CVSS minimum, EPSS minimum, or a keyword. Matches go out by email (SMTP), by HMAC-signed webhooks (which work with Slack, Discord and generic receivers), as ntfy push notifications (optional access token), or to Microsoft Teams through a Workflows webhook as an Adaptive Card. Deliveries are deduplicated, retried with backoff, and can be tested from the UI.
-- **Users.** Admins and members, invite links, password resets, session management, and user deactivation.
+- **Users.** Admins and members, invites by email (or a link to pass on when SMTP is not set up), password resets, session management, and user deactivation.
 - **Public or private.** By default anyone can view the read-only radar, and signing in adds the rest. Set `PUBLIC_READ=false` to put everything behind the login.
 
 ## Data sources

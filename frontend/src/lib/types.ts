@@ -495,6 +495,8 @@ export interface InviteBody {
 export interface TokenIssued {
   token: string;
   expires_at: string;
+  /** Invites only. null: this server is not set up to email them. */
+  emailed?: boolean | null;
 }
 
 // ---- alerts -------------------------------------------------------------

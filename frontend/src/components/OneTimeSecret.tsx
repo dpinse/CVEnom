@@ -8,12 +8,14 @@ import { Text } from "../lib/text";
  */
 export function OneTimeSecret({
   title,
+  detail,
   label,
   value,
   expiresAt,
   onDone,
 }: {
   title: ReactNode;
+  detail?: string;
   label: string;
   value: string;
   expiresAt?: string;
@@ -43,6 +45,7 @@ export function OneTimeSecret({
   return (
     <section ref={box} className="secret-panel" aria-labelledby={headId} tabIndex={-1}>
       <h2 id={headId}>{title}</h2>
+      {detail && <p className="form-hint">{detail}</p>}
       <p className="secret-warn">This won&apos;t be shown again</p>
       <label className="field">
         <span>{label}</span>
@@ -80,6 +83,7 @@ export interface SecretItem {
   title: string;
   /** server text shown next to the title, via <Text> */
   subject?: string;
+  detail?: string;
   label: string;
   value: string;
   expiresAt?: string;
@@ -105,6 +109,7 @@ export function SecretList({ items, onDone }: { items: SecretItem[]; onDone: (ke
               )}
             </>
           }
+          detail={s.detail}
           label={s.label}
           value={s.value}
           expiresAt={s.expiresAt}

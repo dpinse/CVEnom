@@ -130,6 +130,25 @@ describe("AdminInvites", () => {
     setItem.mockRestore();
   });
 
+  test.each([
+    [true, /We emailed them this link/],
+    [false, /The email could not be sent/],
+    [null, /isn't set up to email invites/],
+  ])("says whether the invite was emailed (%s)", async (emailed, text) => {
+    mock();
+    server.use(
+      http.post(`${A}/invites`, () =>
+        HttpResponse.json({ token: TOKEN, expires_at: "2026-11-08T12:00:00Z", emailed }, { status: 201 }),
+      ),
+    );
+    open();
+    fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "a@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
+    const panel = await screen.findByRole("region", { name: /Invite link/ });
+    expect(within(panel).getByText(text)).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Copy" })).toBeInTheDocument();
+  });
+
   test("the link is discarded when the page unmounts", async () => {
     mock();
     server.use(

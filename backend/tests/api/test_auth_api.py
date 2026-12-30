@@ -9,7 +9,8 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from cvenom.api import create_app
+from cvenom.alerts.sinks import SinkError
+from cvenom.api import create_app, routes_auth
 from cvenom.auth.passwords import hash_password
 from cvenom.auth.tokens import create_session, issue_access
 from cvenom.config import get_settings
@@ -334,7 +335,7 @@ async def test_invite_flow(db_session):
         )
         assert r.status_code == 201
         tok = r.json()["token"]
-        assert set(r.json()) == {"token", "expires_at"}
+        assert set(r.json()) == {"token", "expires_at", "emailed"} and r.json()["emailed"] is None
         weak = await c.post("/api/auth/invites/accept", json={"token": tok, "password": "short"})
         assert weak.status_code == 422 and weak.json() == {"error": "weak_password"}
         ok = await c.post("/api/auth/invites/accept", json={"token": tok, "password": PW})
@@ -372,6 +373,33 @@ async def test_invite_validation_and_permissions(db_session):
         )
         assert long_tok.status_code == 422
     assert db_session.scalars(select(Invite)).all() == []
+
+
+@pytest.mark.parametrize("fail", [False, True])
+async def test_invite_is_emailed_and_a_failed_email_keeps_the_link(db_session, monkeypatch, fail):
+    mails = []
+
+    def send(to, subject, text, page, settings):
+        mails.append((to, subject, text, page))
+        if fail:
+            raise SinkError("smtp error: X")
+
+    monkeypatch.setattr(routes_auth, "send_mail", send)
+    auth, _ = bearer(db_session, mk_user(db_session, "a&b@example.com", "admin"))
+    app = make_app(db_session, smtp_host="mail.example.com", smtp_from_addr="cvenom@example.com",
+                   app_url="https://cvenom.example.com")
+    async with client(app) as c:
+        r = await c.post("/api/auth/invites", json={"email": "new@example.com", "role": "member"},
+                         headers={**auth, "Host": "evil.example"})
+        assert r.status_code == 201 and r.json()["emailed"] is not fail
+        tok = r.json()["token"]
+        ok = await c.post("/api/auth/invites/accept", json={"token": tok, "password": PW})
+        assert ok.status_code == 201
+    [(to, subject, text, page)] = mails
+    link = f"https://cvenom.example.com/invite#{tok}"
+    assert to == "new@example.com" and tok not in subject
+    assert link in text and f'href="{link}"' in page
+    assert "a&amp;b@example.com" in page and "evil.example" not in text + page
 
 
 async def test_accept_rate_limited(db_session):
