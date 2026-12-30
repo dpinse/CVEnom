@@ -102,6 +102,16 @@ class CveEvent(Base):
     )
 
 
+class EpssPoint(Base):
+    """A CVE's EPSS score from ``day`` until its next point (migration 0027)."""
+
+    __tablename__ = "epss_point"
+
+    cve_id: Mapped[str] = mapped_column(ForeignKey("cve.cve_id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    score: Mapped[float] = mapped_column(Float)
+
+
 class Story(Base):
     __tablename__ = "story"
 

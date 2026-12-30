@@ -46,6 +46,7 @@ class CollectorResult:
     # source -> CVE ids that source no longer lists: its PoC links go, and the badge with them
     # when no other PoC evidence remains.
     pocs_gone: dict[str, list[str]] = field(default_factory=dict)
+    epss_points: list[tuple[str, date, float]] = field(default_factory=list)  # (CVE id, day, score)
 
 
 class Collector(ABC):

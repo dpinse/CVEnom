@@ -211,6 +211,11 @@ export interface Ssvc {
   automatable: "yes" | "no";
   technical_impact: "partial" | "total";
 }
+export interface EpssPoint {
+  /** "YYYY-MM-DD" */
+  day: string;
+  score: number;
+}
 export interface CveDetail extends CveItem {
   epss: number | null;
   affected: unknown[];
@@ -228,6 +233,10 @@ export interface CveDetail extends CveItem {
   ssvc?: Ssvc | null;
   /** Nuclei detection template on GitHub (absent on older API responses). */
   nuclei_url?: string | null;
+  /** Score changes, oldest first; each holds until the next (absent on older API responses). */
+  epss_history?: EpssPoint[];
+  /** Days ("YYYY-MM-DD") FIRST moved to a new scoring model. */
+  epss_model_changes?: string[];
   cwes: string[];
   references: CveReference[];
   pocs: PocLink[];

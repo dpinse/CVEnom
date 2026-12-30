@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from cvenom.config import get_settings
-from cvenom.models import Cve, CveEvent, GeoEvent, Story, StoryCveLink, User
+from cvenom.models import CollectorRun, Cve, CveEvent, EpssPoint, GeoEvent, Story, StoryCveLink, User
 from cvenom.pipeline import lane_views
 from cvenom.readmodels import (
     ADDED_DAYS,
@@ -409,6 +409,11 @@ def cve_detail(
         .order_by(CveEvent.occurred_at, CveEvent.id)
         .limit(100)
     ).all()
+    epss_points = session.scalars(
+        select(EpssPoint).where(EpssPoint.cve_id == cve_id).order_by(EpssPoint.day)
+    ).all()
+    epss_run = session.get(CollectorRun, "epss_history")
+    models = (epss_run.state if epss_run else {}).get("models", {})
     country = GeoEvent.country_code
     geo_top = session.execute(
         select(country, func.count().label("events"))
@@ -459,6 +464,8 @@ def cve_detail(
         "cvss_severity": c.cvss_severity,
         "ssvc": c.ssvc,
         "nuclei_url": c.nuclei_url,
+        "epss_history": [{"day": p.day, "score": p.score} for p in epss_points],
+        "epss_model_changes": sorted(models.values())[1:],  # the first is only where history starts
         "cwes": [w for w in (c.cwes or []) if isinstance(w, str)],
         "references": references,
         "pocs": pocs,

@@ -28,7 +28,7 @@ CVEnom is a self-hosted vulnerability and threat radar. It pulls CVE, exploitati
 | NVD | CVE records, CVSS scores and CISA's SSVC assessment (exploitation, automatable, impact) | every 2 h | optional (`NVD_API_KEY`, for higher rate limits) |
 | CISA KEV | known-exploited CVEs | hourly | none |
 | VulnCheck KEV | earlier known-exploited signal | hourly | `VULNCHECK_API_TOKEN` (free; skipped without it) |
-| FIRST EPSS | exploit prediction scores | every 2 h (FIRST publishes daily) | none |
+| FIRST EPSS | exploit prediction scores, and how each CVE's score changed since 2021 (weekly for older history, then daily) | every 2 h, history every 6 h (FIRST publishes daily) | none |
 | Exploit-DB, Metasploit | public exploits: an Exploit-DB entry or a Metasploit `exploit/` module naming a CVE marks it as having a public exploit. A Metasploit scanner or module with a check also marks it detectable | Exploit-DB every 15 min, Metasploit daily | none |
 | PoC-in-GitHub | public proof-of-concept repos per CVE: PoC badge, plus a timeline event when a CVE first appears on the list | every 6 h | none |
 | Nuclei templates | whether a public detection template exists for a CVE, with a link to it, plus a timeline event when one is added | every 6 h | none |

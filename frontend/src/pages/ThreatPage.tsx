@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import { CvssVector } from "../components/threat/CvssVector";
+import { EpssHistory } from "../components/threat/EpssHistory";
 import { EvidenceLadder } from "../components/threat/EvidenceLadder";
 import { FollowButton } from "../components/threat/FollowButton";
 import { Metrics } from "../components/threat/Metrics";
@@ -18,6 +19,7 @@ import { CVE_ID_RE } from "../lib/selection";
 import { Text } from "../lib/text";
 import { headline } from "../lib/threatModel";
 import type { CveDetail } from "../lib/types";
+import { useNow } from "../lib/useNow";
 import NotFound from "./NotFound";
 
 const SEV_NAME = { crit: "Critical", high: "High", med: "Medium", low: "Low" } as const;
@@ -25,6 +27,7 @@ const SEV_NAME = { crit: "Critical", high: "High", med: "Medium", low: "Low" } a
 function ThreatBody({ d }: { d: CveDetail }) {
   const scored = d.cvss !== null && Number.isFinite(d.cvss);
   const sev = severityOf(d.cvss);
+  const now = useNow();
   const cwes = (d.cwes ?? []).filter((c) => typeof c === "string");
   return (
     <>
@@ -56,6 +59,12 @@ function ThreatBody({ d }: { d: CveDetail }) {
           <EvidenceLadder d={d} />
           {d.ssvc ? <SsvcAssessment ssvc={d.ssvc} /> : null}
           <WhatToDo d={d} />
+          <EpssHistory
+            points={d.epss_history ?? []}
+            modelChanges={d.epss_model_changes ?? []}
+            current={d.epss}
+            now={now.getTime()}
+          />
           <Timeline d={d} />
           <section className="blk" aria-labelledby="t-desc">
             <h2 id="t-desc">Description</h2>

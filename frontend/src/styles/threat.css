@@ -219,6 +219,34 @@
   overflow-wrap: anywhere;
 }
 
+/* EPSS over time: the volume chart's axes, grid and tooltip around a single line. */
+.epss svg {
+  display: block;
+  width: 100%;
+  height: 150px;
+}
+.epss .vol-area:focus-visible {
+  outline: 2px solid var(--scope);
+  outline-offset: 2px;
+}
+.epss-line {
+  fill: none;
+  stroke: var(--scope);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.epss-cross,
+.epss-model {
+  stroke: var(--muted);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.epss-model {
+  stroke-width: 1.5px;
+  stroke-dasharray: 6 4;
+}
+
 .threat .tl-note {
   margin: 0;
   font-size: 12px;

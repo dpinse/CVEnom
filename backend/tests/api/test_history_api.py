@@ -1,6 +1,6 @@
 """History/search API: CVE detail fields, KEV-date filter and sort, stories search, story lookup."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from urllib.parse import quote
 
 import fakeredis
@@ -18,7 +18,7 @@ from test_read_api import (  # noqa: F401  (secrets_key is an autouse fixture)
 )
 
 from cvenom.db import upsert_cve
-from cvenom.models import Story, StoryCveLink
+from cvenom.models import CollectorRun, EpssPoint, Story, StoryCveLink
 from cvenom.schemas import NormalizedCve
 
 
@@ -33,6 +33,19 @@ async def test_detail_ssvc_survives_a_record_without_it(db_session):
     upsert_cve(db_session, NormalizedCve(cve_id="CVE-2024-0002"))
     assert (await get(db_session, "/api/cves/CVE-2024-0001")).json()["ssvc"] == ssvc
     assert (await get(db_session, "/api/cves/CVE-2024-0002")).json()["ssvc"] is None
+
+
+async def test_detail_epss_history(db_session):
+    cve(db_session, "CVE-2024-0001")
+    b = (await get(db_session, "/api/cves/CVE-2024-0001")).json()
+    assert b["epss_history"] == [] and b["epss_model_changes"] == []
+    db_session.add_all([EpssPoint(cve_id="CVE-2024-0001", day=date(2026, 2, d), score=d / 10) for d in (2, 1)])
+    db_session.add(CollectorRun(collector="epss_history", state={
+        "models": {"v2": "2026-06-16", "v1": "2026-01-01"}}))
+    db_session.flush()
+    b = (await get(db_session, "/api/cves/CVE-2024-0001")).json()
+    assert b["epss_history"] == [{"day": "2026-02-01", "score": 0.1}, {"day": "2026-02-02", "score": 0.2}]
+    assert b["epss_model_changes"] == ["2026-06-16"]
 
 
 async def test_detail_includes_new_fields(db_session):

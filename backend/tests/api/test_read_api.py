@@ -263,7 +263,8 @@ async def test_detail(db_session):
         "epss", "affected", "events", "related", "affected_versions", "geo_top", "actors", "pocs",
         "updated_at", "stories", "geo_events", "kev_name", "kev_action", "kev_notes",
         "kev_due", "kev_ransomware", "cvss_vector", "cvss_severity", "cwes", "references",
-        "last_modified", "ssvc", "nuclei_url",
+        "last_modified", "ssvc", "nuclei_url", "epss_history",
+        "epss_model_changes",
     }
     assert b["epss"] == 0.5 and b["affected"] == [{"vendor": "v"}]
     assert len(b["stories"]) == 50 and b["stories"][0]["title"] == "T0"

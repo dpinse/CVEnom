@@ -112,6 +112,11 @@ class GeoTop(BaseModel):
     events: int
 
 
+class EpssPointOut(BaseModel):
+    day: date
+    score: float
+
+
 class CveDetail(CveItem):
     epss: float | None
     affected: list
@@ -124,6 +129,8 @@ class CveDetail(CveItem):
     cvss_severity: str | None
     ssvc: Ssvc | None
     nuclei_url: str | None
+    epss_history: list[EpssPointOut]
+    epss_model_changes: list[date]
     cwes: list[str]
     references: list[CveReferenceOut]
     pocs: list[PocOut]

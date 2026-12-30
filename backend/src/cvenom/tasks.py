@@ -20,7 +20,7 @@ from celery.signals import worker_process_init, worker_ready
 from sqlalchemy import delete, exists, func, or_, select
 
 from cvenom.collectors import (  # noqa: F401  (register)
-    abusech, advisories, blocklists, cfradar, circl, dshield, epss, exploitdb, hibp, kev, malwarebazaar,
+    abusech, advisories, blocklists, cfradar, circl, dshield, epss, epss_history, exploitdb, hibp, kev, malwarebazaar,
     metasploit, misp_actors, news, nuclei, nvd, osv, pocgithub, ransomware, urlhaus, vendor_advisories,
     vulncheck,
 )

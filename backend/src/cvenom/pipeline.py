@@ -19,7 +19,7 @@ from cvenom.db import upsert_cve
 from cvenom.extract import extract_cve_ids, link_story
 from cvenom.ingestutil import _DETAILS_MAX_DEPTH, _ID_CHUNK, _in_chunks, _sanitize_details
 from cvenom.actors import ActorMatcher, link_actors, load_matcher, relink_recent_stories
-from cvenom.models import AlertEvent, Cve, CveEvent, GeoEvent, Indicator, Story, StoryCveLink, ThreatActor
+from cvenom.models import AlertEvent, Cve, CveEvent, EpssPoint, GeoEvent, Indicator, Story, StoryCveLink, ThreatActor
 from cvenom.schemas import (
     CVE_ID_RE,
     MAX_AFFECTED_FIELD_LEN,
@@ -254,6 +254,7 @@ def _upsert_geo_events(session: Session, events: list[NormalizedGeoEvent]) -> No
         session.execute(stmt)
 
 
+_EPSS_CHUNK = 10_000
 _INDICATOR_CHUNK = 500
 
 
@@ -394,6 +395,10 @@ def ingest(session: Session, result: CollectorResult, *, enrich_only: bool = Fal
         _upsert_geo_events(session, result.geo_events)
     if result.indicators:
         _upsert_indicators(session, result.indicators)
+    for n in range(0, len(result.epss_points), _EPSS_CHUNK):
+        session.execute(pg_insert(EpssPoint).on_conflict_do_nothing(), [
+            {"cve_id": c, "day": d, "score": s} for c, d, s in result.epss_points[n : n + _EPSS_CHUNK]
+        ])
 
     session.flush()
     return events
