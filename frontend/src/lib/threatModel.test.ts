@@ -139,11 +139,26 @@ describe("ladderStages", () => {
       url,
     });
   });
+  test("a Metasploit check makes it detectable and is linked, but Nuclei comes first", () => {
+    const url = "https://github.com/rapid7/metasploit-framework/blob/master/modules/auxiliary/scanner/http/c.rb";
+    const events = [{ ...ev("detection", T0, "Metasploit"), detail: { url } }];
+    expect(ladderStages(detail({ events }))[1]).toEqual({
+      name: "Detectable",
+      reached: true,
+      evidence: "Metasploit check",
+      url,
+    });
+    expect(ladderStages(detail({ events, nuclei_url: "https://n.example/t" }))[1]).toMatchObject({
+      evidence: "Nuclei template",
+      url: "https://n.example/t",
+    });
+    expect(timelineRows(events, T0)).toEqual([]);
+  });
   test("a detection event makes it detectable; no data reads as absent", () => {
     expect(ladderStages(detail({ events: [ev("detection", plus(3), "Nuclei")] }))[1].reached).toBe(true);
     const none = ladderStages(detail());
     expect(none.slice(1).map((x) => x.evidence)).toEqual([
-      "No Nuclei template",
+      "No public check found",
       "None found",
       "No reports",
       "Not known",

@@ -29,17 +29,21 @@ def fast_sleep(monkeypatch):
     monkeypatch.setattr(base, "_sleep", fake)
 
 
+def _pocs(res):
+    return [e for e in res.cve_events if e.kind == "poc_published"]
+
+
 def _by_cve(res):
-    return {e.cve_id: e for e in res.cve_events}
+    return {e.cve_id: e for e in _pocs(res)}
 
 
 def test_modules_become_poc_events_one_per_cve():
     res = MetasploitCollector().normalize(_raw())
     assert res.stories == []
     assert all(c.poc_badge for c in res.cves)
-    assert {c.cve_id for c in res.cves} == {e.cve_id for e in res.cve_events}
-    assert len(res.cve_events) == len({e.cve_id for e in res.cve_events})
-    ev = _by_cve(res)["CVE-2021-44228"]  # the auxiliary scanner for it is ignored
+    assert {c.cve_id for c in res.cves} == {e.cve_id for e in _pocs(res)}
+    assert len(_pocs(res)) == len({e.cve_id for e in _pocs(res)})
+    ev = _by_cve(res)["CVE-2021-44228"]  # not the auxiliary scanner for it
     assert (ev.kind, ev.source) == ("poc_published", "Metasploit")
     assert ev.occurred_at == datetime(2021, 12, 9, tzinfo=UTC)
     assert ev.detail == {
@@ -49,6 +53,30 @@ def test_modules_become_poc_events_one_per_cve():
         "url": "https://github.com/rapid7/metasploit-framework/blob/master/"
         "modules/exploits/multi/http/log4shell_header_injection.rb",
     }
+
+
+def _module(fullname, cve, **extra):
+    return {"fullname": fullname, "type": fullname.split("/")[0], "references": [cve],
+            "disclosure_date": "2026-01-02", **extra}
+
+
+def test_only_modules_that_can_test_for_a_cve_make_it_detectable():
+    res = MetasploitCollector().normalize(json.dumps({
+        "a": _module("exploit/linux/a", "CVE-2026-0001", check=True),
+        "b": _module("exploit/linux/b", "CVE-2026-0002", check=False),
+        "c": _module("auxiliary/scanner/http/c", "CVE-2026-0003", check=False),
+        "d": _module("auxiliary/dos/d", "CVE-2026-0004", check=False),
+        "e": _module("auxiliary/gather/e", "CVE-2026-0005", check=True),
+    }).encode())
+    assert {(e.cve_id, e.kind) for e in res.cve_events} == {
+        ("CVE-2026-0001", "poc_published"), ("CVE-2026-0001", "detection"),
+        ("CVE-2026-0002", "poc_published"),
+        ("CVE-2026-0003", "detection"), ("CVE-2026-0005", "detection"),
+    }
+    assert {c.cve_id for c in res.cves} == {"CVE-2026-0001", "CVE-2026-0002"}  # a scanner is no exploit
+    [scan] = [e for e in res.cve_events if e.cve_id == "CVE-2026-0003"]
+    assert scan.detail["url"] == ("https://github.com/rapid7/metasploit-framework/blob/master/"
+                                  "modules/auxiliary/scanner/http/c.rb")
 
 
 def test_multiple_cves_and_multiple_modules_per_cve():

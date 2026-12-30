@@ -24,6 +24,7 @@ const KIND_LABEL: Record<CveEventKind, string> = {
   kev_added: "Added to KEV, exploited in the wild",
   epss_crossed: "EPSS crossed p95",
 };
+const METASPLOIT = "Metasploit";
 const KEY_KINDS: ReadonlySet<string> = new Set<CveEventKind>(["published", "poc_published", "kev_added"]);
 
 export interface TimelineRow {
@@ -41,6 +42,8 @@ export function timelineRows(events: CveEvent[], published: string | null): Time
   let sawNews = false;
   const rows: TimelineRow[] = [];
   for (const e of byTime) {
+    // Metasploit dates a module by the CVE's disclosure, not by when its check was written.
+    if (e.kind === "detection" && e.source === METASPLOIT) continue;
     if (e.kind === "first_news") {
       if (sawNews) continue;
       sawNews = true;
@@ -90,10 +93,12 @@ export function ladderStages(d: CveDetail): LadderStage[] {
   const events = d.events ?? [];
   const pub = earliest(events, "published");
   const disclosedDate = isoDay(pub?.occurred_at ?? d.published);
-  const detectable =
+  const nuclei =
     !!d.nuclei_url ||
-    earliest(events, "detection") !== undefined ||
+    events.some((e) => e.kind === "detection" && e.source !== METASPLOIT) ||
     (d.references ?? []).some((r) => isNucleiReference(r.url));
+  const check = events.find((e) => e.kind === "detection" && e.source === METASPLOIT);
+  const checkUrl = nuclei ? d.nuclei_url : check?.detail.url;
   const poc = earliest(events, "poc_published");
   const kevName = (d.kev_source !== null && KEV_LABEL[d.kev_source]) || "KEV";
   return [
@@ -104,9 +109,9 @@ export function ladderStages(d: CveDetail): LadderStage[] {
     },
     {
       name: "Detectable",
-      reached: detectable,
-      evidence: detectable ? "Nuclei template" : "No Nuclei template",
-      ...(d.nuclei_url ? { url: d.nuclei_url } : {}),
+      reached: nuclei || check !== undefined,
+      evidence: nuclei ? "Nuclei template" : check ? "Metasploit check" : "No public check found",
+      ...(typeof checkUrl === "string" ? { url: checkUrl } : {}),
     },
     {
       name: "Public exploit",

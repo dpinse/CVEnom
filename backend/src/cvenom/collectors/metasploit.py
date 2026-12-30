@@ -1,9 +1,10 @@
-"""Metasploit Framework module index: public-exploit (PoC) signal for CVEs we already track.
+"""Metasploit Framework module index: public exploits and checks for CVEs we already track.
 
 Fetches Rapid7's published module metadata (one fixed URL, size-capped, conditional GET). Only
-``exploit/*`` modules count as a public exploit; auxiliary/post/etc. are ignored. Each CVE named
-by an exploit module gets one ``poc_published`` event (source "Metasploit"); the module link
-rides in ``detail["url"]`` so it is surfaced as an Exploit reference the same way Exploit-DB's is.
+``exploit/*`` modules count as a public exploit. Each CVE named by one gets one ``poc_published``
+event (source "Metasploit"); the module link rides in ``detail["url"]`` so it is surfaced as an
+Exploit reference the same way Exploit-DB's is. Each CVE named by a module that can test for it (a
+``check`` method, or ``auxiliary/scanner/*``) also gets one ``detection`` event.
 No stories, and unknown CVEs are never created (enrich_only).
 """
 
@@ -37,15 +38,15 @@ FETCH_TIMEOUT = 120.0
 MAX_REFS_PER_MODULE = 100
 SOURCE = "Metasploit"
 
-_FULLNAME_RE = re.compile(r"exploit/[A-Za-z0-9_][A-Za-z0-9_./-]{0,200}", re.ASCII)
-_PATH_RE = re.compile(r"/?modules/exploits/[A-Za-z0-9_][A-Za-z0-9_./-]{0,250}\.rb", re.ASCII)
+_FULLNAME_RE = re.compile(r"(?:exploit|auxiliary)/[A-Za-z0-9_][A-Za-z0-9_./-]{0,200}", re.ASCII)
+_PATH_RE = re.compile(r"/?modules/(?:exploits|auxiliary)/[A-Za-z0-9_][A-Za-z0-9_./-]{0,250}\.rb", re.ASCII)
 
 
 def _module_path(fullname: str, path: object) -> str | None:
     """Repo-relative module path: the record's own path when it is safe, else derived."""
     if isinstance(path, str) and _PATH_RE.fullmatch(path) and ".." not in path:
         return path.lstrip("/")
-    derived = "modules/exploits/" + fullname.removeprefix("exploit/") + ".rb"
+    derived = "modules/" + re.sub(r"^exploit/", "exploits/", fullname) + ".rb"
     if ".." not in derived and _PATH_RE.fullmatch(derived):
         return derived
     return None
@@ -111,16 +112,19 @@ class MetasploitCollector(Collector):
             return CollectorResult()
 
         now = datetime.now(UTC)
-        # cve_id -> [(occurred_at, fullname, rank, path)]
-        found: dict[str, list[tuple[datetime, str, int | None, str]]] = {}
+        # (cve_id, event kind) -> [(occurred_at, fullname, rank, path)]
+        found: dict[tuple[str, str], list[tuple[datetime, str, int | None, str]]] = {}
         for rec in modules.values():
             try:
-                if not isinstance(rec, dict) or rec.get("type") != "exploit":
+                if not isinstance(rec, dict) or rec.get("type") not in ("exploit", "auxiliary"):
                     continue
                 fullname = rec.get("fullname")
                 if not isinstance(fullname, str) or not _FULLNAME_RE.fullmatch(fullname):
                     log.warning("%s: skipping module with bad fullname", self.name)
                     continue
+                kinds = ["poc_published"] if rec["type"] == "exploit" else []
+                if rec.get("check") is True or fullname.startswith("auxiliary/scanner/"):
+                    kinds.append("detection")
                 refs = rec.get("references")
                 if not isinstance(refs, list):
                     continue
@@ -140,16 +144,17 @@ class MetasploitCollector(Collector):
                 rank = rec.get("rank")
                 rank = rank if isinstance(rank, int) and not isinstance(rank, bool) else None
                 for cve_id in ids:
-                    found.setdefault(cve_id, []).append((occurred, fullname, rank, path))
+                    for kind in kinds:
+                        found.setdefault((cve_id, kind), []).append((occurred, fullname, rank, path))
             except (ValueError, TypeError, OverflowError, AttributeError) as exc:
                 log.warning("%s: skipping bad module record: %s", self.name, exc)
         del modules
 
         cves: list[NormalizedCve] = []
         events: list[NormalizedCveEvent] = []
-        for cve_id in sorted(found):
+        for cve_id, kind in sorted(found):
             try:
-                mods = sorted(found[cve_id], key=lambda m: (m[0], m[1]))
+                mods = sorted(found[cve_id, kind], key=lambda m: (m[0], m[1]))
                 occurred, fullname, rank, path = mods[0]
                 detail: dict = {"module": fullname}
                 if rank is not None:
@@ -161,13 +166,14 @@ class MetasploitCollector(Collector):
                 events.append(
                     NormalizedCveEvent(
                         cve_id=cve_id,
-                        kind="poc_published",
+                        kind=kind,
                         occurred_at=occurred,
                         source=SOURCE,
                         detail=detail,
                     )
                 )
-                cves.append(NormalizedCve(cve_id=cve_id, poc_badge=True))
+                if kind == "poc_published":
+                    cves.append(NormalizedCve(cve_id=cve_id, poc_badge=True))
             except (ValidationError, ValueError, TypeError, OverflowError) as exc:
                 log.warning("%s: skipping %s: %s", self.name, cve_id, exc)
         self.state.update(self._pending_validators)
