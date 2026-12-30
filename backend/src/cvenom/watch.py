@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import Text, and_, any_, cast, except_, false, func, not_, or_, select, true
+from sqlalchemy import (
+    Text, and_, any_, cast, except_, false, func, literal, not_, or_, select, true, union, union_all,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
 
 from cvenom.incidents import Coverage
@@ -68,17 +70,33 @@ def user_concerns(session, user: User, ids: list[str] | None = None):
     return concerns(watch_items(session, user), software_matches(session, software_items(session, user), ids))
 
 
-def watch_counts(session, item: WatchItem, now: datetime) -> dict:
-    """Same predicates as the Threats filters each count links to."""
-    row = session.execute(
-        select(
-            func.count().filter(exploited_since(now, WATCH_DAYS)).label("exploited"),
-            func.count().filter(poc_since(now, WATCH_DAYS)).label("exploits"),
-            func.count().filter(Cve.published >= now - timedelta(days=WATCH_DAYS)).label("new"),
-            func.count().filter(kev_due_within(now)).label("due"),
-        ).select_from(Cve).where(vendor_pred(item.vendor, item.product))
-    ).one()
-    return dict(row._mapping)
+def watch_counts(session, items: list[WatchItem], now: datetime) -> dict[int, dict]:
+    """Counts by item id. Same predicates as the Threats filters each count links to."""
+    if not items:
+        return {}
+    since = now - timedelta(days=WATCH_DAYS)
+    conds = {
+        "exploited": exploited_since(now, WATCH_DAYS),
+        "exploits": poc_since(now, WATCH_DAYS),
+        "new": Cve.published >= since,
+        "due": kev_due_within(now),
+    }
+    # Read the few CVEs any count can include once, not every CVE of each vendor in turn.
+    ids = union(
+        *(select(Cve.cve_id).where(conds[k]) for k in ("exploited", "new", "due")),
+        select(CveEvent.cve_id).where(CveEvent.kind == "poc_published", CveEvent.occurred_at >= since),
+    )
+    recent = (
+        select(Cve.vendor_keys, Cve.summary, *(c.label(k) for k, c in conds.items()))
+        .where(Cve.cve_id.in_(ids), Cve.vendor_keys.overlap(list({i.vendor for i in items})))
+        .cte("recent")
+    )
+    rows = session.execute(union_all(*(
+        select(literal(i.id).label("id"), *(func.count().filter(recent.c[k]).label(k) for k in conds))
+        .where(vendor_pred(i.vendor, i.product, recent.c))
+        for i in items
+    )))
+    return {r.id: {k: getattr(r, k) for k in conds} for r in rows}
 
 
 def brief_since(user: User | None, now: datetime, *, email: bool = False) -> datetime:

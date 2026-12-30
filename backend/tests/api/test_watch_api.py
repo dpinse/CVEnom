@@ -71,6 +71,28 @@ async def test_follow_list_and_unfollow(db_session, me):
     assert (await me.get("/api/cves?mine=1")).json()["total"] == 0
 
 
+async def test_each_followed_row_gets_its_own_counts(db_session, me):
+    """An old CVE still counts when its exploit, KEV listing or deadline is recent."""
+    old = NOW - timedelta(days=900)
+    event(db_session, ms(db_session, 1, published=old), "poc_published", learned=NOW - timedelta(days=2))
+    event(db_session, ms(db_session, 2, published=old), "poc_published", learned=NOW - timedelta(days=60))
+    ms(db_session, 3, published=old, kev=True, kev_added=old.date(), kev_due=NOW.date() + timedelta(days=3))
+    ms(db_session, 4, published=NOW - timedelta(days=2), vendor_keys=["microsoft", "microsoft:edge"])
+    cve(db_session, "CVE-2026-0009", published=old, vendor_keys=["cisco"], kev=True, kev_added=NOW.date())
+    cve(db_session, "CVE-2026-0010", published=old, vendor_keys=["adobe"])
+    for body in ({"vendor": "microsoft"}, {"vendor": "microsoft", "product": "edge"}, {"vendor": "cisco"},
+                 {"vendor": "adobe"}):
+        assert (await me.post("/api/watchlist", json=body)).status_code == 201
+    rows = {
+        (w["vendor"], w["product"]): (w["exploited"], w["exploits"], w["new"], w["due"])
+        for w in (await me.get("/api/watchlist")).json()
+    }
+    assert rows == {
+        ("microsoft", ""): (0, 1, 1, 1), ("microsoft", "edge"): (0, 0, 1, 0),
+        ("cisco", ""): (1, 0, 0, 0), ("adobe", ""): (0, 0, 0, 0),
+    }
+
+
 async def test_a_watchlist_is_private_and_capped(db_session, me, monkeypatch):
     ms(db_session, 1)
     other = User(email="o@example.com", password_hash=hash_password("correct horse battery"), role="admin", is_active=True)

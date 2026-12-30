@@ -60,11 +60,11 @@ def _error(status: int, error: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"error": error})
 
 
-def _watch_json(session: Session, w: WatchItem, now: datetime) -> dict:
-    return {
-        "id": w.id, "vendor": w.vendor, "product": w.product, "label": w.label,
-        **watch_counts(session, w, now),
-    }
+def _watch_json(session: Session, items: list[WatchItem]) -> list[dict]:
+    counts = watch_counts(session, items, datetime.now(UTC))
+    return [
+        {"id": w.id, "vendor": w.vendor, "product": w.product, "label": w.label, **counts[w.id]} for w in items
+    ]
 
 
 @router.get("/vendors", response_model=list[VendorOut])
@@ -91,8 +91,7 @@ def vendors(
 
 @router.get("/watchlist", response_model=list[WatchItemOut])
 def list_watch(session: Session = SessionDep, user: User = Depends(require_user)) -> list[dict]:
-    now = datetime.now(UTC)
-    return [_watch_json(session, w, now) for w in watch_items(session, user)]
+    return _watch_json(session, watch_items(session, user))
 
 
 @router.post("/watchlist", response_model=WatchItemOut, status_code=201)
@@ -113,7 +112,7 @@ def add_watch(body: WatchIn, session: Session = SessionDep, user: User = Depends
     item = WatchItem(user_id=user.id, vendor=vendor, product=product, label=vendor_label(session, vendor)[:200])
     session.add(item)
     session.flush()
-    return _watch_json(session, item, datetime.now(UTC))
+    return _watch_json(session, [item])[0]
 
 
 @router.delete("/watchlist/{item_id}", status_code=204)

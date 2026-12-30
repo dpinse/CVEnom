@@ -163,17 +163,18 @@ def merge_keys(existing: Iterable[str] | None, new: Iterable[str]) -> list[str]:
     return sorted({*(existing or []), *new}, key=lambda k: (":" in k, k))[:MAX_KEYS]
 
 
-def vendor_pred(vendor: str, product: str = ""):
+def vendor_pred(vendor: str, product: str = "", cve=Cve):
     """CVEs of a vendor, optionally only those naming ``product`` (both already normalised keys).
 
     The summary counts for a product too: NVD's product list is missing on most new CVEs.
+    ``cve``: the table, or the columns of a query that selects its vendor_keys and summary.
     """
-    cond = Cve.vendor_keys.contains([vendor])
+    cond = cve.vendor_keys.contains([vendor])
     if not product:
         return cond
     # Keys hold only word characters and single spaces, so they need no regex escaping.
-    listed = func.array_to_string(Cve.vendor_keys, "|").op("~")(rf"(^|\|){vendor}:([^|]* )?{product}")
-    named = Cve.summary.op("~*")(r"\m" + product.replace(" ", "[^[:alnum:]]+"))
+    listed = func.array_to_string(cve.vendor_keys, "|").op("~")(rf"(^|\|){vendor}:([^|]* )?{product}")
+    named = cve.summary.op("~*")(r"\m" + product.replace(" ", "[^[:alnum:]]+"))
     return and_(cond, or_(listed, named))
 
 
