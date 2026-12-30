@@ -15,7 +15,7 @@ ALL_COLLECTORS = {
     "news_talos", "news_unit42", "news_checkpoint", "news_securelist", "news_msft_security",
     "news_zdi", "news_tenable", "news_certcc", "news_ncsc_uk", "news_jvn", "news_sans_isc",
     "news_project_zero", "exploitdb", "circl_osint", "metasploit",
-    "urlhaus", "malwarebazaar", "tor_exits", "spamhaus_drop", "misp_actors", "poc_github",
+    "urlhaus", "malwarebazaar", "tor_exits", "spamhaus_drop", "misp_actors", "poc_github", "nuclei",
     "ghsa", "cisa_ics", "news_databreaches", "news_zero_wire", "cisco_psirt", "fortinet_psirt", "paloalto_psirt", "hibp",
 }
 

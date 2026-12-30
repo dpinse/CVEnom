@@ -123,6 +123,7 @@ class CveDetail(CveItem):
     cvss_vector: str | None
     cvss_severity: str | None
     ssvc: Ssvc | None
+    nuclei_url: str | None
     cwes: list[str]
     references: list[CveReferenceOut]
     pocs: list[PocOut]

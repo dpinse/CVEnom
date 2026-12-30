@@ -226,6 +226,8 @@ export interface CveDetail extends CveItem {
   cvss_severity: string | null;
   /** CISA's SSVC assessment (absent on older API responses). */
   ssvc?: Ssvc | null;
+  /** Nuclei detection template on GitHub (absent on older API responses). */
+  nuclei_url?: string | null;
   cwes: string[];
   references: CveReference[];
   pocs: PocLink[];

@@ -48,7 +48,7 @@ def session_scope() -> Iterator[Session]:
 # Fields overwritten only when the incoming value is not None.
 _MERGE_FIELDS = (
     "published", "cvss", "epss", "epss_percentile", "summary",
-    "cvss_vector", "cvss_severity", "last_modified",
+    "cvss_vector", "cvss_severity", "last_modified", "nuclei_url",
 )
 
 # KEV catalog detail: a non-null incoming value overwrites only when it comes from

@@ -130,10 +130,24 @@ describe("ladderStages", () => {
     );
     expect(ladderStages(ref("https://github.com/other/nuclei-templates/x"))[1].reached).toBe(false);
   });
+  test("a template from the Nuclei index makes it detectable, and is linked", () => {
+    const url = "https://github.com/projectdiscovery/nuclei-templates/blob/main/http/cves/2021/CVE-2021-44228.yaml";
+    expect(ladderStages(detail({ nuclei_url: url }))[1]).toEqual({
+      name: "Detectable",
+      reached: true,
+      evidence: "Nuclei template",
+      url,
+    });
+  });
   test("a detection event makes it detectable; no data reads as absent", () => {
     expect(ladderStages(detail({ events: [ev("detection", plus(3), "Nuclei")] }))[1].reached).toBe(true);
     const none = ladderStages(detail());
-    expect(none.slice(1).map((x) => x.evidence)).toEqual(["Not yet", "None found", "No reports", "Not known"]);
+    expect(none.slice(1).map((x) => x.evidence)).toEqual([
+      "No Nuclei template",
+      "None found",
+      "No reports",
+      "Not known",
+    ]);
   });
 });
 

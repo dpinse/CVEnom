@@ -31,6 +31,7 @@ CVEnom is a self-hosted vulnerability and threat radar. It pulls CVE, exploitati
 | FIRST EPSS | exploit prediction scores | every 2 h (FIRST publishes daily) | none |
 | Exploit-DB, Metasploit | public exploits: an Exploit-DB entry or a Metasploit `exploit/` module naming a CVE marks it as having a public exploit | Exploit-DB every 15 min, Metasploit daily | none |
 | PoC-in-GitHub | public proof-of-concept repos per CVE: PoC badge, plus a timeline event when a CVE first appears on the list | every 6 h | none |
+| Nuclei templates | whether a public detection template exists for a CVE, with a link to it, plus a timeline event when one is added | every 6 h | none |
 | OSV | affected packages | every 2 h | optional (`GITHUB_TOKEN`) |
 | News RSS: Krebs, The Hacker News, BleepingComputer, SecurityWeek, Cisco Talos, Palo Alto Unit 42, Check Point Research, Kaspersky Securelist, Microsoft Security Blog, Zero Day Initiative, Tenable Research, CERT/CC, NCSC UK, JVN, SANS ISC, Google Project Zero, DataBreaches.net, Cloudflare Zero Wire | stories linked to CVEs and threat actors; breach headlines naming one country become map victim events | every 15 min | none |
 | CIRCL OSINT (MISP feed) | OSINT events that name CVEs, as stories | hourly | none |

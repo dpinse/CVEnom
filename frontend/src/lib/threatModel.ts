@@ -82,6 +82,7 @@ export interface LadderStage {
   name: string;
   reached: boolean;
   evidence: string;
+  url?: string;
 }
 
 /** Five exploitation-evidence stages, weakest to strongest; each uses the earliest event of its kind. */
@@ -90,7 +91,9 @@ export function ladderStages(d: CveDetail): LadderStage[] {
   const pub = earliest(events, "published");
   const disclosedDate = isoDay(pub?.occurred_at ?? d.published);
   const detectable =
-    earliest(events, "detection") !== undefined || (d.references ?? []).some((r) => isNucleiReference(r.url));
+    !!d.nuclei_url ||
+    earliest(events, "detection") !== undefined ||
+    (d.references ?? []).some((r) => isNucleiReference(r.url));
   const poc = earliest(events, "poc_published");
   const kevName = (d.kev_source !== null && KEV_LABEL[d.kev_source]) || "KEV";
   return [
@@ -99,7 +102,12 @@ export function ladderStages(d: CveDetail): LadderStage[] {
       reached: true,
       evidence: `${disclosedDate || "Date unknown"} · ${pub?.source ?? "NVD"}`,
     },
-    { name: "Detectable", reached: detectable, evidence: detectable ? "Nuclei template" : "Not yet" },
+    {
+      name: "Detectable",
+      reached: detectable,
+      evidence: detectable ? "Nuclei template" : "No Nuclei template",
+      ...(d.nuclei_url ? { url: d.nuclei_url } : {}),
+    },
     {
       name: "Public exploit",
       reached: d.poc_badge || poc !== undefined,

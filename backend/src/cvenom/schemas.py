@@ -240,6 +240,7 @@ class NormalizedCve(BaseModel):
     # Public PoC/exploit links. None = "not provided"; a list replaces only its own sources' links.
     pocs: list[PocLink] | None = None
     ssvc: Ssvc | None = None
+    nuclei_url: str | None = None
 
     @field_validator("cvss_vector", mode="before")
     @classmethod
