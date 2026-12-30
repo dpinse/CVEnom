@@ -61,6 +61,8 @@ class Cve(Base):
     pocs: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     # "vendor" and "vendor:product" keys (migration 0019); see cvenom.vendors.
     vendor_keys: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")
+    # CISA's SSVC assessment, from NVD (migration 0025); see schemas.Ssvc. NULL = not assessed.
+    ssvc: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     # When a CVSS score first arrived, often days after publication (NULL: before migration 0019).
     scored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # When a stored CVE first got a fix (NULL: it came with one, or before migration 0024).

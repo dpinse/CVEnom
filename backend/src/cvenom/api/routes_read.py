@@ -457,6 +457,7 @@ def cve_detail(
         "kev_notes": c.kev_notes,
         "cvss_vector": c.cvss_vector,
         "cvss_severity": c.cvss_severity,
+        "ssvc": c.ssvc,
         "cwes": [w for w in (c.cwes or []) if isinstance(w, str)],
         "references": references,
         "pocs": pocs,

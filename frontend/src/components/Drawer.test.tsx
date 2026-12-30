@@ -770,6 +770,14 @@ describe("StoryDetail", () => {
     expect(screen.queryByText(/not found/)).toBeNull();
   });
 
+  test("CISA's SSVC assessment shows under Scores", async () => {
+    serveCve(detail({ ssvc: { exploitation: "active", automatable: "no", technical_impact: "partial" } }));
+    renderHost(["/?cve=" + CVE]);
+    expect(await screen.findByTestId("ssvc")).toHaveTextContent(
+      "CISA assessment · Exploitation: Active · Attack can be automated: No · Technical impact: Partial",
+    );
+  });
+
   test("empty references and cwes lists render no References or Weaknesses heading", async () => {
     serveCve(detail({ references: [], cwes: [] }));
     renderHost(["/?cve=" + CVE]);

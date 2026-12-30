@@ -243,8 +243,8 @@ CVE_0006_COLS = {
     "kev_name", "kev_action", "kev_due", "kev_ransomware", "kev_notes",
     "cvss_vector", "cvss_severity", "cwes", "references", "last_modified",
 }
-# added in 0008, 0012, 0019 and 0024
-CVE_LATER_COLS = {"affected_versions", "pocs", "vendor_keys", "scored_at", "patched_at"}
+# added in 0008, 0012, 0019, 0024 and 0025
+CVE_LATER_COLS = {"affected_versions", "pocs", "vendor_keys", "scored_at", "patched_at", "ssvc"}
 
 
 def _load_0006():

@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, PlainSerializer
 
-from cvenom.schemas import VersionSource
+from cvenom.schemas import Ssvc, VersionSource
 
 
 def _to_utc(v: datetime) -> datetime:
@@ -122,6 +122,7 @@ class CveDetail(CveItem):
     kev_notes: str | None
     cvss_vector: str | None
     cvss_severity: str | None
+    ssvc: Ssvc | None
     cwes: list[str]
     references: list[CveReferenceOut]
     pocs: list[PocOut]

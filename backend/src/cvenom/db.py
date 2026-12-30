@@ -87,8 +87,8 @@ def upsert_cve(session: Session, data: NormalizedCve) -> Cve:
     are sticky (never True to False); kev_added keeps the EARLIEST date seen;
     kev_source "cisa" is never replaced by another source; affected is
     unioned, preserving order. KEV details (name/action/due/notes) prefer CISA
-    and otherwise only fill NULLs; kev_ransomware is sticky True; cwes and
-    references are replaced when provided (not None).
+    and otherwise only fill NULLs; kev_ransomware is sticky True; cwes,
+    references and ssvc are replaced when provided (not None).
     """
     row = session.get(Cve, data.cve_id)
     if row is not None and data.patch_available and row.patch_available is not True:
@@ -119,6 +119,8 @@ def upsert_cve(session: Session, data: NormalizedCve) -> Cve:
         value = getattr(data, field)
         if value is not None:
             setattr(row, field, [v.model_dump() if hasattr(v, "model_dump") else v for v in value])
+    if data.ssvc is not None:
+        row.ssvc = data.ssvc.model_dump()
     if data.affected_versions is not None:
         row.affected_versions = _merge_per_source(
             list(row.affected_versions or []), [a.model_dump() for a in data.affected_versions],

@@ -5,6 +5,7 @@ import { FollowButton } from "../components/threat/FollowButton";
 import { Metrics } from "../components/threat/Metrics";
 import { Exploits } from "../components/threat/Exploits";
 import { References } from "../components/threat/References";
+import { SsvcAssessment } from "../components/threat/SsvcAssessment";
 import { StatusLine } from "../components/threat/StatusLine";
 import { ThreatAside, SEEN_RANGE } from "../components/threat/ThreatAside";
 import { Timeline } from "../components/threat/Timeline";
@@ -53,6 +54,7 @@ function ThreatBody({ d }: { d: CveDetail }) {
         <div className="t-main">
           <Metrics d={d} />
           <EvidenceLadder d={d} />
+          {d.ssvc ? <SsvcAssessment ssvc={d.ssvc} /> : null}
           <WhatToDo d={d} />
           <Timeline d={d} />
           <section className="blk" aria-labelledby="t-desc">

@@ -195,6 +195,14 @@ class AffectedVersion(BaseModel):
     source: VersionSource
 
 
+class Ssvc(BaseModel):
+    """CISA's SSVC assessment of a CVE."""
+
+    exploitation: Literal["none", "poc", "active"]
+    automatable: Literal["yes", "no"]
+    technical_impact: Literal["partial", "total"]
+
+
 class NormalizedCve(BaseModel):
     cve_id: str
 
@@ -231,6 +239,7 @@ class NormalizedCve(BaseModel):
     affected_versions: list[AffectedVersion] | None = None
     # Public PoC/exploit links. None = "not provided"; a list replaces only its own sources' links.
     pocs: list[PocLink] | None = None
+    ssvc: Ssvc | None = None
 
     @field_validator("cvss_vector", mode="before")
     @classmethod

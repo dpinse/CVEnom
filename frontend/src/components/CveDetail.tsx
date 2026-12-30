@@ -7,6 +7,7 @@ import { isIso3166Alpha2 } from "../lib/iso3166";
 import { relTime } from "../lib/relTime";
 import { ACTOR_ID_RE, useSelection } from "../lib/selection";
 import { cveOrgUrl, cweUrl, kevUrl, nvdUrl } from "../lib/refLinks";
+import { ssvcRows } from "../lib/threatModel";
 import { decodeEntities, ExternalLink, LinkRemoved, safeHref, Text } from "../lib/text";
 import type { CveDetail, GeoEventOut } from "../lib/types";
 import { useAuth } from "../lib/useAuth";
@@ -154,7 +155,7 @@ export function CveDetailBody({ d }: { d: CveDetail }) {
   const sevLabel = d.cvss_severity ?? (isNum(d.cvss) ? SEV_LABEL[sev] : null);
   const epss = isNum(d.epss_percentile) ? d.epss_percentile : null;
   const epssTone = epss === null ? "low" : epss >= 0.5 ? "live" : epss >= 0.15 ? "high" : "low";
-  const hasScores = isNum(d.cvss) || isNum(d.epss) || isNum(d.epss_percentile) || !!d.cvss_vector;
+  const hasScores = isNum(d.cvss) || isNum(d.epss) || isNum(d.epss_percentile) || !!d.cvss_vector || !!d.ssvc;
   const kevDate = fmtDate(d.kev_added);
   const dates = (
     [
@@ -268,6 +269,14 @@ export function CveDetailBody({ d }: { d: CveDetail }) {
             </p>
           ) : null}
           {isNum(d.epss) ? <p className="dmuted mono">EPSS score {d.epss.toFixed(3)}</p> : null}
+          {d.ssvc ? (
+            <p className="dmuted" data-testid="ssvc">
+              CISA assessment ·{" "}
+              {ssvcRows(d.ssvc)
+                .map(([k, v]) => `${k}: ${v}`)
+                .join(" · ")}
+            </p>
+          ) : null}
         </div>
       )}
       {dates.length > 0 && (

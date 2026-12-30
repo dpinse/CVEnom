@@ -17,11 +17,22 @@ from test_read_api import (  # noqa: F401  (secrets_key is an autouse fixture)
     story,
 )
 
+from cvenom.db import upsert_cve
 from cvenom.models import Story, StoryCveLink
+from cvenom.schemas import NormalizedCve
 
 
 def ids(r):
     return [i["cve_id"] for i in r.json()["items"]]
+
+
+async def test_detail_ssvc_survives_a_record_without_it(db_session):
+    ssvc = {"exploitation": "poc", "automatable": "no", "technical_impact": "partial"}
+    upsert_cve(db_session, NormalizedCve(cve_id="CVE-2024-0001", ssvc=ssvc))
+    upsert_cve(db_session, NormalizedCve(cve_id="CVE-2024-0001", epss=0.1))
+    upsert_cve(db_session, NormalizedCve(cve_id="CVE-2024-0002"))
+    assert (await get(db_session, "/api/cves/CVE-2024-0001")).json()["ssvc"] == ssvc
+    assert (await get(db_session, "/api/cves/CVE-2024-0002")).json()["ssvc"] is None
 
 
 async def test_detail_includes_new_fields(db_session):

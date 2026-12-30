@@ -25,7 +25,7 @@ CVEnom is a self-hosted vulnerability and threat radar. It pulls CVE, exploitati
 
 | Source | What it adds | Updated | Key |
 | --- | --- | --- | --- |
-| NVD | CVE records and CVSS scores | every 2 h | optional (`NVD_API_KEY`, for higher rate limits) |
+| NVD | CVE records, CVSS scores and CISA's SSVC assessment (exploitation, automatable, impact) | every 2 h | optional (`NVD_API_KEY`, for higher rate limits) |
 | CISA KEV | known-exploited CVEs | hourly | none |
 | VulnCheck KEV | earlier known-exploited signal | hourly | `VULNCHECK_API_TOKEN` (free; skipped without it) |
 | FIRST EPSS | exploit prediction scores | every 2 h (FIRST publishes daily) | none |

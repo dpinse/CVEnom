@@ -160,6 +160,15 @@ describe("ThreatPage", () => {
     expect(screen.getAllByTestId("metrics")[0].querySelectorAll(".metric")).toHaveLength(4);
   });
 
+  test("shows CISA's SSVC assessment when there is one", async () => {
+    serve({ ssvc: { exploitation: "poc", automatable: "yes", technical_impact: "total" } });
+    page(ID);
+    expect(await screen.findByRole("heading", { name: "CISA assessment" })).toBeInTheDocument();
+    expect(screen.getByTestId("ssvc")).toHaveTextContent(
+      "ExploitationProof of conceptAttack can be automatedYesTechnical impactTotal",
+    );
+  });
+
   test("shows the ladder, timeline with offsets, versions and the decoded vector", async () => {
     serve();
     page(ID);

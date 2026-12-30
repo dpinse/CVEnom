@@ -228,6 +228,29 @@ def test_nvd_maps_vector_severity_cwes_refs_last_modified(settings):
     assert c.last_modified == datetime(2026, 11, 3, 12, 30, tzinfo=UTC)
 
 
+def _ssvc_entry(options, role="CISA Coordinator"):
+    return {"source": "x", "ssvcData": {"role": role, "version": "2.0.3", "options": options}}
+
+
+_CISA = [{"exploitation": "active"}, {"automatable": "yes"}, {"technicalImpact": "total"}]
+_SUPPLIER = [{"exploitation": "none"}, {"automatable": "no"}, {"technicalImpact": "partial"}]
+
+
+@pytest.mark.parametrize("entries, expected", [
+    ([_ssvc_entry(_SUPPLIER, "Supplier"), _ssvc_entry(_CISA)],
+     {"exploitation": "active", "automatable": "yes", "technical_impact": "total"}),
+    ([_ssvc_entry(_SUPPLIER, "Supplier")], None),
+    ([_ssvc_entry(_CISA[:2])], None),
+    ([_ssvc_entry([{"exploitation": "maybe"}, *_CISA[1:]])], None),
+    (["junk"], None),
+    (7, None),
+])
+def test_nvd_ssvc_takes_cisas_and_never_fails_the_record(settings, entries, expected):
+    rec = {"vulnerabilities": [{"cve": {"id": "CVE-2026-2003", "metrics": {"ssvcV203": entries}}}]}
+    [c] = NvdCollector().normalize([rec]).cves
+    assert (c.ssvc.model_dump() if c.ssvc else None) == expected
+
+
 def test_nvd_record_without_metrics_or_weaknesses(settings):
     rec = {"vulnerabilities": [{"cve": {"id": "CVE-2026-2002", "descriptions": []}}]}
     res = NvdCollector().normalize([rec])

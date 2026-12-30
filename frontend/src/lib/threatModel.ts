@@ -1,4 +1,4 @@
-import type { AffectedVersion, CveDetail, CveEvent, CveEventKind } from "./types";
+import type { AffectedVersion, CveDetail, CveEvent, CveEventKind, Ssvc } from "./types";
 import { decodeEntities } from "./text";
 
 const HOUR = 36e5;
@@ -140,6 +140,17 @@ export function versionText(v: AffectedVersion, patched = false): { affected: st
     affected = `from ${v.introduced}`;
   }
   return { affected, fixed: v.fixed ?? (patched ? "Vendor patch" : "No fix listed") };
+}
+
+const SSVC_EXPLOITATION = { none: "None known", poc: "Proof of concept", active: "Active" } as const;
+
+/** CISA's SSVC decision points as label/value pairs. */
+export function ssvcRows(s: Ssvc): [string, string][] {
+  return [
+    ["Exploitation", SSVC_EXPLOITATION[s.exploitation]],
+    ["Attack can be automated", s.automatable === "yes" ? "Yes" : "No"],
+    ["Technical impact", s.technical_impact === "total" ? "Total" : "Partial"],
+  ];
 }
 
 const HEADLINE_MAX = 140;

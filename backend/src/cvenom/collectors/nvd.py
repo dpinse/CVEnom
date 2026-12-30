@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from cvenom.config import get_settings
 from cvenom.models import Cve
-from cvenom.schemas import NormalizedCve
+from cvenom.schemas import NormalizedCve, Ssvc
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +57,24 @@ def _metric(metrics: dict[str, Any]) -> dict[str, Any] | None:
         data = chosen.get("cvssData") or {}
         if data.get("baseScore") is not None:
             return data
+    return None
+
+
+def _ssvc(metrics: dict[str, Any]) -> Ssvc | None:
+    """CISA's SSVC assessment; None when absent or in a shape we do not know (never fails the record)."""
+    try:
+        for entry in metrics.get("ssvcV203") or []:
+            data = entry["ssvcData"]
+            if data.get("role") != "CISA Coordinator":  # suppliers may publish their own
+                continue
+            options = {k: v for option in data["options"] for k, v in option.items()}
+            return Ssvc(
+                exploitation=options["exploitation"],
+                automatable=options["automatable"],
+                technical_impact=options["technicalImpact"],
+            )
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        log.warning("nvd: ignoring malformed SSVC data: %s", type(exc).__name__)
     return None
 
 
@@ -252,6 +270,7 @@ def _parse_page(page: object) -> list[NormalizedCve]:
                     patch_available=True if patched else None,
                     summary=_summary(cve.get("descriptions") or []),
                     affected_versions=versions,
+                    ssvc=_ssvc(cve.get("metrics") or {}),
                 )
             )
         except Exception:

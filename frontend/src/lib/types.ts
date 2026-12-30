@@ -206,6 +206,11 @@ export interface GeoTop {
   country_code: string;
   events: number;
 }
+export interface Ssvc {
+  exploitation: "none" | "poc" | "active";
+  automatable: "yes" | "no";
+  technical_impact: "partial" | "total";
+}
 export interface CveDetail extends CveItem {
   epss: number | null;
   affected: unknown[];
@@ -219,6 +224,8 @@ export interface CveDetail extends CveItem {
   kev_ransomware: boolean | null;
   cvss_vector: string | null;
   cvss_severity: string | null;
+  /** CISA's SSVC assessment (absent on older API responses). */
+  ssvc?: Ssvc | null;
   cwes: string[];
   references: CveReference[];
   pocs: PocLink[];
