@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from sqlalchemy import (
-    Text, and_, any_, cast, except_, false, func, literal, not_, or_, select, true, union, union_all,
+    Text, and_, any_, cast, except_, false, func, literal, not_, or_, select, true, union_all,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 
@@ -81,22 +81,34 @@ def watch_counts(session, items: list[WatchItem], now: datetime) -> dict[int, di
         "new": Cve.published >= since,
         "due": kev_due_within(now),
     }
-    # Read the few CVEs any count can include once, not every CVE of each vendor in turn.
-    ids = union(
-        *(select(Cve.cve_id).where(conds[k]) for k in ("exploited", "new", "due")),
-        select(CveEvent.cve_id).where(CveEvent.kind == "poc_published", CveEvent.occurred_at >= since),
-    )
+    exploits = select(CveEvent.cve_id).where(CveEvent.kind == "poc_published", CveEvent.occurred_at >= since)
+    products = [i for i in items if i.product]
+    # Start from the few CVEs any count can include: starting from the vendors, Postgres reads the whole table.
     recent = (
-        select(Cve.vendor_keys, Cve.summary, *(c.label(k) for k, c in conds.items()))
-        .where(Cve.cve_id.in_(ids), Cve.vendor_keys.overlap(list({i.vendor for i in items})))
+        select(Cve.vendor_keys, *([Cve.summary] if products else []), *(c.label(k) for k, c in conds.items()))
+        .where(or_(
+            conds["exploited"], conds["new"], conds["due"],
+            Cve.cve_id == any_(func.array(exploits.scalar_subquery())),
+        ))
         .cte("recent")
     )
-    rows = session.execute(union_all(*(
-        select(literal(i.id).label("id"), *(func.count().filter(recent.c[k]).label(k) for k in conds))
-        .where(vendor_pred(i.vendor, i.product, recent.c))
-        for i in items
-    )))
-    return {r.id: {k: getattr(r, k) for k in conds} for r in rows}
+
+    def totals(src):
+        return [func.count().filter(src.c[k]).label(k) for k in conds]
+
+    # Whole vendors in one pass, however many there are; a product needs its own text match.
+    each = select(func.unnest(recent.c.vendor_keys).label("vendor"), *(recent.c[k] for k in conds)).subquery()
+    rows = session.execute(union_all(
+        select(each.c.vendor, literal("").label("product"), *totals(each))
+        .where(each.c.vendor.in_({i.vendor for i in items if not i.product})).group_by(each.c.vendor),
+        *(
+            select(literal(i.vendor), literal(i.product), *totals(recent))
+            .where(vendor_pred(i.vendor, i.product, recent.c))
+            for i in products
+        ),
+    ))
+    counts = {(r.vendor, r.product): {k: getattr(r, k) for k in conds} for r in rows}
+    return {i.id: counts.get((i.vendor, i.product), dict.fromkeys(conds, 0)) for i in items}
 
 
 def brief_since(user: User | None, now: datetime, *, email: bool = False) -> datetime:

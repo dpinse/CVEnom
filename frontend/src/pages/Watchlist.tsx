@@ -77,18 +77,21 @@ export default function Watchlist() {
   const vendors = useVendors(q);
 
   /** Everything a followed vendor changes: the list itself, the brief and the "My vendors and software" filter. */
-  const refresh = () =>
-    Promise.all(["watchlist", "brief", "cves"].map((root) => qc.invalidateQueries({ queryKey: [root] })));
+  const refresh = (change: (rows: WatchItem[]) => WatchItem[]) => {
+    // Shown at once; the reload behind it only confirms.
+    qc.setQueryData<WatchItem[]>(qk.watchlist(), (rows) => rows && change(rows));
+    for (const root of ["watchlist", "brief", "cves"]) void qc.invalidateQueries({ queryKey: [root] });
+  };
 
   const follow = useMutation({
     mutationFn: (v: VendorOption) =>
       api<WatchItem>("/watchlist", { method: "POST", body: { vendor: v.vendor, product: product.trim() } }),
-    onSuccess: async (w) => {
+    onSuccess: (w) => {
       setError("");
       setStatus(`Following ${nameOf(w)}`);
       setProduct("");
       search.onChange(""); // back to the examples, not an emptied search
-      await refresh();
+      refresh((rows) => [...rows, w].sort((a, b) => a.label.localeCompare(b.label)));
     },
     onError: (e) => {
       setStatus("");
@@ -104,10 +107,10 @@ export default function Watchlist() {
       }
       return w;
     },
-    onSuccess: async (w) => {
+    onSuccess: (w) => {
       setError("");
       setStatus(`Unfollowed ${nameOf(w)}`);
-      await refresh();
+      refresh((rows) => rows.filter((x) => x.id !== w.id));
       headRef.current?.focus(); // the pressed button is gone
     },
     onError: (e) => setError(commonError(e)),

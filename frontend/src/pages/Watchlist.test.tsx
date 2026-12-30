@@ -63,6 +63,20 @@ beforeEach(() => {
 });
 
 describe("Watchlist", () => {
+  test("following and unfollowing show at once, without waiting for the list to reload", async () => {
+    let loads = 0;
+    server.use(
+      http.get("http://localhost/api/watchlist", () =>
+        loads++ === 0 ? HttpResponse.json([]) : new Promise<never>(() => {}),
+      ),
+    );
+    renderAt(<Watchlist />, "/watchlist");
+    fireEvent.click(await screen.findByRole("button", { name: /Follow Microsoft/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Unfollow Microsoft, windows server" }));
+    expect(await screen.findByText("You are not following any vendors yet.")).toBeInTheDocument();
+    expect(loads).toBeGreaterThan(1);
+  });
+
   test("find a vendor, follow one product, open its counts, unfollow", async () => {
     renderAt(<Watchlist />, "/watchlist");
     expect(await screen.findByText("You are not following any vendors yet.")).toBeInTheDocument();
