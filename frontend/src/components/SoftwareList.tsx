@@ -166,12 +166,12 @@ export function SoftwareList() {
                         <span className="software-unknown">No recorded CVE names this. Check the spelling.</span>
                       )}
                     </th>
-                    <td>
+                    <td data-label="CVEs affecting it">
                       <Link to={`/threats?software=${s.id}`} aria-label={`${name(s)}: ${s.affected} CVEs affecting it`}>
                         {s.affected}
                       </Link>
                     </td>
-                    <td>
+                    <td data-label="Exploited">
                       <Link
                         to={`/threats?software=${s.id}&status=exploited`}
                         aria-label={`${name(s)}: ${s.exploited} exploited`}
@@ -179,7 +179,7 @@ export function SoftwareList() {
                         {s.exploited}
                       </Link>
                     </td>
-                    <td>{s.unconfirmed}</td>
+                    <td data-label="Version not confirmed">{s.unconfirmed}</td>
                     <td>
                       <button
                         type="button"

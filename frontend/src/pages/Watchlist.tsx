@@ -200,7 +200,7 @@ export default function Watchlist() {
                     {w.product && <span className="watch-prod"> {w.product}</span>}
                   </th>
                   {COUNTS.map((c) => (
-                    <td key={c.key}>
+                    <td key={c.key} data-label={c.label}>
                       <Link to={countHref(w, c.filter)} aria-label={`${nameOf(w)}: ${w[c.key]} ${c.label}`}>
                         {w[c.key]}
                       </Link>

@@ -40,6 +40,7 @@ main:focus {
   font-weight: 700;
   letter-spacing: 0.01em;
   margin: 0 0 8px;
+  overflow-wrap: anywhere;
 }
 .shell-loading {
   color: var(--muted);
@@ -158,6 +159,16 @@ header.command {
   display: flex;
   flex-direction: column;
   z-index: 60;
+}
+.menu-email {
+  /* wraps to the panel's width instead of widening it past the screen edge */
+  width: 0;
+  min-width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .menu-panel a,
 .menu-panel button {
@@ -280,12 +291,17 @@ header.command {
   .brand .kicker {
     display: none;
   }
-  /* last, on a row of its own, so the brand and the buttons share the first */
+  /* last, on a row of their own, so the brand and the buttons share the first */
+  .command .seg,
   .readout {
     order: 1;
   }
+  /* still the button's accessible name */
   .user-email {
-    max-width: 12ch;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
   .alert-snippet {
     display: none;

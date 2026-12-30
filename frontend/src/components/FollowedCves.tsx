@@ -52,10 +52,16 @@ export function FollowedCves() {
                     </Link>
                     <Text className="followed-what" value={c.product ?? c.summary} />
                   </th>
-                  <td>{c.cvss === null ? "Unscored" : `${c.cvss.toFixed(1)} ${SEV_NAME[severityOf(c.cvss)]}`}</td>
-                  <td>{c.kev ? "Exploited" : c.poc_badge ? "Public exploit" : "Not known to be exploited"}</td>
-                  <td>{c.patch_available === null ? "Unknown" : c.patch_available ? "Available" : "None yet"}</td>
-                  <td>{dayOf(c.kev_due) || "–"}</td>
+                  <td data-label="Severity">
+                    {c.cvss === null ? "Unscored" : `${c.cvss.toFixed(1)} ${SEV_NAME[severityOf(c.cvss)]}`}
+                  </td>
+                  <td data-label="Status">
+                    {c.kev ? "Exploited" : c.poc_badge ? "Public exploit" : "Not known to be exploited"}
+                  </td>
+                  <td data-label="Fix">
+                    {c.patch_available === null ? "Unknown" : c.patch_available ? "Available" : "None yet"}
+                  </td>
+                  <td data-label="Patch by">{dayOf(c.kev_due) || "–"}</td>
                   <td>
                     <button
                       type="button"

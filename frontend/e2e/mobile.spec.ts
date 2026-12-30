@@ -5,7 +5,7 @@ import { CVE_ID, expect, test } from "./harness";
 /**
  * Phone width (iPhone 15 portrait): no page may scroll sideways or put anything past the screen edge.
  * Guards the regressions fixed for the PWA: admin tables stretching the page, and the account menu
- * opening off the left edge once the command bar wraps. Wide tables scroll inside their own wrapper.
+ * opening off the left edge once the command bar wraps. Tables stack into cards; only the tab strip scrolls.
  */
 test.use({ viewport: { width: 393, height: 852 } });
 
@@ -137,7 +137,7 @@ async function expectFitsWidth(page: Page) {
       .filter((e) => {
         const b = e.getBoundingClientRect();
         // scrolling containers and the map clip their own contents; sr-only is clipped by design
-        if (b.width === 0 || e.closest(".stable-wrap, .tbl-wrap, .htabs, .maplibregl-map, .sr-only")) return false;
+        if (b.width === 0 || e.closest(".htabs, .maplibregl-map, .sr-only")) return false;
         return b.right > w + 1 || b.left < -1;
       })
       .map((e) => `${e.tagName.toLowerCase()}.${e.getAttribute("class") ?? ""}`);
@@ -178,8 +178,46 @@ test("phone width: the account menu opens on screen", async ({ page }) => {
   // the dashboard: its range control wraps the account button to the left edge of a second row
   await page.goto("/");
   await page.getByRole("button", { name: /a\.very\.long\.admin/ }).click();
-  await expect(page.getByRole("navigation", { name: "Account" })).toBeVisible();
+  const menu = page.getByRole("navigation", { name: "Account" });
+  await expect(menu.getByText("a.very.long.admin.address@subsidiary.example.com")).toBeVisible();
   await expectFitsWidth(page);
+});
+
+// Real feeds carry URLs and build strings with nowhere to break; the fixtures do not.
+for (const [name, path] of [
+  ["brief", "/brief"],
+  ["story", "/story?url=https%3A%2F%2Fnews.example%2F1"],
+  ["threat page", `/threats/${CVE_ID}`],
+] as const) {
+  test(`phone width: ${name} wraps text that has no spaces`, async ({ page }) => {
+    await signedInAdmin(page);
+    const long = "unbroken_".repeat(20);
+    const keys = /^(title|summary|product|description|version|fixed)$/;
+    // the harness mock answers; this only lengthens the text in its answer
+    await page.addInitScript(
+      ({ long, keys }) => {
+        const re = new RegExp(keys);
+        const original = JSON.parse;
+        JSON.parse = (text: string) =>
+          original(text, (k, v) => (re.test(k) && typeof v === "string" ? `${v} ${long}` : v));
+      },
+      { long, keys: keys.source },
+    );
+    await page.goto(path);
+    await expect(page.getByText(/unbroken_unbroken_/).first()).toBeVisible();
+    await expectFitsWidth(page);
+  });
+}
+
+test("phone width: form fields are at least 16px, so iOS does not zoom the page", async ({ page }) => {
+  await signedInAdmin(page);
+  for (const path of ["/threats", "/admin/invites", "/account/password"]) {
+    await page.goto(path);
+    const fields = page.locator("main").locator("input, select, textarea");
+    await expect(fields.first()).toBeVisible();
+    const sizes = await fields.evaluateAll((els) => els.map((e) => parseFloat(getComputedStyle(e).fontSize)));
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16);
+  }
 });
 
 test("phone width: the main nav is a tab bar at the bottom that covers no content", async ({ page }) => {

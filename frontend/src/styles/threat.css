@@ -398,6 +398,14 @@
 .threat .vers td.nofix {
   color: var(--sev-crit);
 }
+@media (max-width: 640px) {
+  .threat .vers th,
+  .threat .vers td {
+    padding-inline: 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
 
 .threat .action {
   padding: 12px 16px;

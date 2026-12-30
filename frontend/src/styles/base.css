@@ -40,6 +40,16 @@ body {
   outline-offset: 2px;
 }
 
+/* Under 16px, iOS zooms the page when a field takes focus and leaves it zoomed, so it scrolls sideways.
+   !important: every form sets its own smaller size. */
+@media (pointer: coarse), (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

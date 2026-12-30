@@ -239,8 +239,8 @@
 .search .tbl-wrap[aria-busy="true"] {
   opacity: 0.7;
 }
-/* Plain data tables (users, invites, alert deliveries). On a phone the table keeps a
-   readable width and the wrapper scrolls, rather than squeezing columns to a letter wide. */
+/* Plain data tables (watchlist, users, invites, alert deliveries). Between phone and desktop the table
+   keeps a readable width and the wrapper scrolls; on a phone each row becomes a card (below). */
 .stable-wrap {
   /* relative: the sr-only "Actions" header is absolute, and would otherwise escape the scroller and widen the page */
   position: relative;
@@ -500,6 +500,41 @@
   .fgroups .fgroup + .fgroup {
     padding-left: 0;
     border-left: 0;
+  }
+  /* Plain tables: one card a row, each value beside its column name (the cell's data-label). */
+  .stable-wrap table.stable,
+  .stable tbody,
+  .stable tr,
+  .stable tbody th,
+  .stable td {
+    display: block;
+    min-width: 0;
+  }
+  .stable thead {
+    display: none;
+  }
+  .stable tr {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .stable tr:last-child {
+    border-bottom: 0;
+  }
+  .stable tbody th,
+  .stable td {
+    padding: 5px 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .stable td[data-label] {
+    position: relative;
+    padding-left: 150px;
+  }
+  .stable td[data-label]::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0;
+    color: var(--muted);
   }
   /* Grid on table elements: Safari may drop table semantics; each cell still reads in order. */
   .ttable,

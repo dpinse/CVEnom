@@ -68,6 +68,21 @@ export function UserMenu() {
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((o) => !o)}
       >
+        {/* the phone header has no room for an address: icon there, address in the panel */}
+        <svg
+          className="tabicon"
+          viewBox="0 0 20 20"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="10" cy="6.75" r="3.5" />
+          <path d="M3.5 17a6.5 6.5 0 0 1 13 0" />
+        </svg>
         <Text value={user.email} className="user-email" />
         <span className="caret" aria-hidden="true">
           ▾
@@ -75,6 +90,7 @@ export function UserMenu() {
       </button>
       {open && (
         <nav id={panelId} className="menu-panel" aria-label="Account">
+          <Text as="p" value={user.email} className="menu-email" />
           <Link to="/account/sessions" onClick={close}>
             Settings
           </Link>
