@@ -450,8 +450,9 @@ def _renewals(monkeypatch, results, ttl=1000):
 
     monkeypatch.setattr(tasks, "LOCK_RENEW_EVERY", 0.01)
     lock = tasks.RedisLock(FakeRedis())
+    before = set(threading.enumerate())  # an earlier test's released "lock-n" may still be exiting
     assert lock.acquire("n", ttl)
-    [thread] = [t for t in threading.enumerate() if t.name == "lock-n"]
+    [thread] = [t for t in threading.enumerate() if t.name == "lock-n" and t not in before]
     return lock, thread, leases
 
 
