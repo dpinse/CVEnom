@@ -223,6 +223,7 @@ def test_news_subclasses_registered_base_not():
         "news_sans_isc": ("https://isc.sans.edu/rssfeed_full.xml", "SANS ISC"),
         "news_project_zero": ("https://projectzero.google/feed.xml", "Google Project Zero"),
         "news_databreaches": ("https://databreaches.net/feed/", "DataBreaches.net"),
+        "news_zero_wire": ("https://radar.cloudflare.com/zero-wire/rss", "Cloudflare Zero Wire"),
     }
     for name, (url, src) in expected.items():
         cls = REGISTRY[name]
@@ -343,3 +344,15 @@ def test_breach_geo_event_ingests_and_reingests_once(db_session):
     [e] = db_session.scalars(select(GeoEvent).where(GeoEvent.source == "Test Source")).all()
     assert (e.kind, e.country_code, e.story_url) == ("victim", "AU", "https://example.test/a")
     assert db_session.scalars(select(Story).where(Story.url == e.story_url)).one()
+
+
+def test_zero_wire_links_the_cves_a_briefing_covers_not_ones_it_mentions():
+    raw = b"""<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
+    <item><title>Appliance flaw</title><link>https://radar.cloudflare.com/zero-wire/a</link>
+    <description>Patch now.</description><content:encoded><![CDATA[
+    <h2>Details</h2><p>CVE-2026-0001</p><h2>Recommended actions</h2><p>See also CVE-2026-0002</p>
+    <h2>Evidence and sources</h2><p>CVE-2026-0003</p>]]></content:encoded></item>
+    <item><title>No body</title><link>https://radar.cloudflare.com/zero-wire/b</link></item>
+    </channel></rss>"""
+    stories = REGISTRY["news_zero_wire"]().normalize(raw).stories
+    assert [s.cve_ids for s in stories] == [["CVE-2026-0001", "CVE-2026-0003"], []]

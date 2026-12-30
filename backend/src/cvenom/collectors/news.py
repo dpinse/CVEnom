@@ -18,6 +18,7 @@ from cvenom.collectors.base import (
     http_get_conditional,
     register,
 )
+from cvenom.extract import extract_cve_ids
 from cvenom.schemas import NormalizedGeoEvent, NormalizedStory
 
 log = logging.getLogger(__name__)
@@ -131,6 +132,10 @@ class NewsFeedCollector(Collector):
             return None
         return list(parsed.entries)
 
+    def _cve_ids(self, entry) -> list[str]:
+        """CVEs to link beyond those found in the title and summary."""
+        return []
+
     def normalize(self, raw: bytes | None) -> CollectorResult:
         entries = self._entries(raw)
         if entries is None:
@@ -157,6 +162,7 @@ class NewsFeedCollector(Collector):
                     # attribute or script text is not extracted (accepted; ingest sanitizes again).
                     summary=entry.get("summary", "") or "",
                     published=published,
+                    cve_ids=self._cve_ids(entry),
                 )
                 stories.append(story)
                 if cc := breach_country(story.title):
@@ -314,3 +320,18 @@ class DataBreachesCollector(NewsFeedCollector):
     name = "news_databreaches"
     feed_url = "https://databreaches.net/feed/"
     source_name = "DataBreaches.net"
+
+
+@register
+class ZeroWireCollector(NewsFeedCollector):
+    name = "news_zero_wire"
+    feed_url = "https://radar.cloudflare.com/zero-wire/rss"
+    source_name = "Cloudflare Zero Wire"
+
+    def _cve_ids(self, entry) -> list[str]:
+        # Half the summaries name no CVE. The other body sections also cite unrelated ones.
+        body = "".join(c.get("value") or "" for c in entry.get("content", []))
+        sections = re.findall(
+            r"<h2>(?:Details|Evidence and sources)</h2>(.*?)(?=<h2>|\Z)", body, re.DOTALL
+        )
+        return sorted(extract_cve_ids(" ".join(sections)))
